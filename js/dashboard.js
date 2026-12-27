@@ -80,6 +80,10 @@ function renderDashboard() {
   const staff = getVisibleStaff();
   const vacs = getVisibleVacancies();
   const accs = getVisibleAccounts();
+  const regStudents = getVisibleRegistryStudents();
+  const mockStudents = getVisibleStudents();
+  const regBoys = regStudents.filter(s => s.gender === 'Male').length;
+  const regGirls = regStudents.filter(s => s.gender === 'Female').length;
   const alerts = computeDashboardSmartAlerts(schools, staff, vacs);
 
   const totalSanctioned = vacs.reduce((s, v) => s + Number(v.sanctioned), 0);
@@ -110,7 +114,7 @@ function renderDashboard() {
   document.getElementById('main-content').innerHTML = `
     <div class="space-y-6">
       <!-- KPI CARDS -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Registered Schools</span>
@@ -125,6 +129,14 @@ function renderDashboard() {
           </div>
           <div class="text-2xl font-extrabold text-slate-900 mt-2">${staff.length}</div>
           <div class="text-[11px] text-slate-500 mt-0.5">Teaching: ${staff.filter(s=>s.group==='Teaching').length} | Non-Teaching: ${staff.filter(s=>s.group==='Non-Teaching').length} | STI: ${staff.filter(s=>s.group==='STI').length}</div>
+        </div>
+        <div id="dash-go-students" class="glass-surface rounded-xl p-4 shadow-sm cursor-pointer hover:ring-2 hover:ring-emerald-500 transition" title="Open Student Registry (SIS)">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500 uppercase">Total Students (SIS)</span>
+            <span class="p-2 rounded-lg bg-emerald-50 text-emerald-700"><i data-lucide="graduation-cap" class="w-4 h-4"></i></span>
+          </div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2">${regStudents.length.toLocaleString()}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Boys: <strong>${regBoys.toLocaleString()}</strong> | Girls: <strong>${regGirls.toLocaleString()}</strong> | Mock: <strong>${mockStudents.length.toLocaleString()}</strong></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
@@ -301,6 +313,7 @@ function renderDashboard() {
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, title: { display: true, text: 'Facility Status' } } }
   });
 
+  document.getElementById('dash-go-students')?.addEventListener('click', () => navigateTo('registry'));
   document.getElementById('dash-go-notifs')?.addEventListener('click', () => navigateTo('notifications'));
   document.getElementById('dash-full-backup')?.addEventListener('click', exportFullDistrictBackup);
 

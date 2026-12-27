@@ -274,6 +274,10 @@ function getInitialState() {
       credit_types: [...DEFAULT_CREDIT_TYPES],
       debit_custom_cats: []
     },
+    fieldConfig: {
+      staff: { labels: {}, hidden: {}, custom: [] },
+      registry: { labels: {}, hidden: {}, custom: [] }
+    },
     settings: {
       supabaseUrl: "https://gwmgohqjhllxleepvkmd.supabase.co",
       supabaseAnonKey: "sb_publishable_rsmnxD2mKoLRG4LgQt_sQg_2HOZL-VE",
@@ -302,6 +306,11 @@ function loadState() {
         if (!Array.isArray(parsed.diaryEntries)) parsed.diaryEntries = [];
         if (!Array.isArray(parsed.stiLeaves)) parsed.stiLeaves = [];
         if (!Array.isArray(parsed.notificationsLibrary)) parsed.notificationsLibrary = [];
+        if (!parsed.fieldConfig || typeof parsed.fieldConfig !== 'object') {
+          parsed.fieldConfig = { staff: { labels: {}, hidden: {}, custom: [] }, registry: { labels: {}, hidden: {}, custom: [] } };
+        }
+        if (!parsed.fieldConfig.staff) parsed.fieldConfig.staff = { labels: {}, hidden: {}, custom: [] };
+        if (!parsed.fieldConfig.registry) parsed.fieldConfig.registry = { labels: {}, hidden: {}, custom: [] };
         if (!parsed.settings.driveWebhookUrl || !parsed.settings.driveWebhookUrl.endsWith('/exec')) {
           parsed.settings.driveWebhookUrl = "https://script.google.com/macros/s/AKfycbyZXAb2oNPVNL_r6-JSbfk-foWgUUdxW-4-qAKRgdbxUnhfRuKj5W3AYe6vhk04OOuK/exec";
         }
@@ -519,7 +528,7 @@ async function syncFromSupabase() {
       }
     }
 
-    const [stfRes, vacRes, accRes, txnRes, notRes, cmRes, subRes, lkpRes, stuRes, dryRes, stiRes, nlibRes, regRes] = await Promise.all([
+    const [stfRes, vacRes, accRes, txnRes, notRes, cmRes, subRes, lkpRes, stuRes, dryRes, stiRes, nlibRes, regRes, fcfgRes] = await Promise.all([
       fetchAllRows('staff', schFilter, 'id', true),
       fetchAllRows('vacancy_positions', schFilter, 'id', true),
       fetchAllRows('school_accounts', schFilter, 'id', true),
@@ -532,7 +541,8 @@ async function syncFromSupabase() {
       fetchAllRows('dispatch_register', schFilter, 'id', true),
       fetchAllRows('sti_leaves', schFilter, 'id', true),
       sbClient.from('notifications_library').select('*').order('created_at', { ascending: false }),
-      fetchAllRows('student_registry', schFilter, 'id', true)
+      fetchAllRows('student_registry', schFilter, 'id', true),
+      sbClient.from('portal_field_config').select('*')
     ]);
 
     const isOptionalMissingTable = err => err && /does not exist|schema cache|42P01/i.test(String(err.message || ''));
@@ -745,10 +755,25 @@ async function syncFromSupabase() {
         }
       });
     }
+    if (fcfgRes && Array.isArray(fcfgRes.data)) {
+      if (!state.fieldConfig) state.fieldConfig = { staff: { labels: {}, hidden: {}, custom: [] }, registry: { labels: {}, hidden: {}, custom: [] } };
+      fcfgRes.data.forEach(row => {
+        if (row.module_key && row.config && typeof row.config === 'object') {
+          state.fieldConfig[row.module_key] = {
+            labels: row.config.labels || {},
+            hidden: row.config.hidden || {},
+            custom: Array.isArray(row.config.custom) ? row.config.custom : []
+          };
+        }
+      });
+    }
     saveState();
     updateCloudSyncPill();
-    updateDataCollectionBadge();
-    updateNotificationsBadge();
+    if (session) refreshRoleSidebarVisibility();
+    else {
+      updateDataCollectionBadge();
+      updateNotificationsBadge();
+    }
     return true;
   } catch (e) {
     console.warn('Supabase sync failed:', e);
@@ -1912,9 +1937,11 @@ function refreshRoleSidebarVisibility() {
   const hasAssignedClasses = !!(me && me.group !== 'Non-Teaching' && Array.isArray(me.assigned_classes) && me.assigned_classes.length > 0);
   const isSti = !!(me && me.group === 'STI');
 
+  const schoolHasSti = role === 'school' ? getVisibleStaff().some(s => s.group === 'STI') : false;
+
   const allowedByRole = {
     deo: ['dashboard', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'reports', 'settings'],
-    school: ['dashboard', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'reports'],
+    school: ['dashboard', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', 'reports'],
     staff: ['myprofile', 'notifications', ...(hasAssignedClasses ? ['registry', 'students'] : []), ...(isSti ? ['stileave'] : [])]
   };
   const allowed = new Set(allowedByRole[role] || allowedByRole.deo);
@@ -2081,3 +2108,401 @@ function navigateTo(nav) {
   lucide.createIcons();
 }
 
+
+
+// ============================================================================
+// DEO FRONT-END NO-CODE FIELD MANAGER (STAFF DIRECTORY & STUDENT REGISTRY)
+// ============================================================================
+const PORTAL_BUILTIN_FIELDS = {
+  staff: [
+    { key: 'personal_no', label: 'ID (Personal No)' },
+    { key: 'markaz', label: 'Markaz' },
+    { key: 'district', label: 'District (Punjab)' },
+    { key: 'tehsil', label: 'Tehsil' },
+    { key: 'group', label: 'Group' },
+    { key: 'name', label: 'Full Name' },
+    { key: 'parentage', label: 'Parentage' },
+    { key: 'gender', label: 'Gender' },
+    { key: 'designation', label: 'Designation' },
+    { key: 'posted_as', label: 'Posted As' },
+    { key: 'bps', label: 'BPS (01–22)' },
+    { key: 'academic_qual', label: 'Academic Qualification' },
+    { key: 'subject', label: 'Subject' },
+    { key: 'prof_qual', label: 'Professional Qualification' },
+    { key: 'dob', label: 'Date of Birth' },
+    { key: 'govt_entry_date', label: 'Date of Entry in Govt. Service' },
+    { key: 'first_sed_as', label: '1st Joining in SED As' },
+    { key: 'employment_type', label: 'Contract or Regular' },
+    { key: 'present_school_date', label: 'Joining in Present School' },
+    { key: 'channel', label: 'Selectee / Promotee' },
+    { key: 'current_post_date', label: 'Current Post Joining Date' },
+    { key: 'cell_no', label: 'Cell No. (With Dash)' },
+    { key: 'whatsapp_no', label: 'WhatsApp No. (With Dash)' },
+    { key: 'cnic', label: 'CNIC No. (With Dashes)' },
+    { key: 'email', label: 'Email Address' },
+    { key: 'gp_fund_no', label: 'GP.FUND No.' },
+    { key: 'bank_name', label: 'Salary Account Bank Name' },
+    { key: 'iban', label: 'IBAN (24 Digits)' },
+    { key: 'ddo_code', label: 'DDO Code (From School)' },
+    { key: 'mode_of_appointment', label: 'Mode of Appointment' },
+    { key: 'address', label: 'Present Home Address' }
+  ],
+  registry: [
+    { key: 'enrl_no', label: 'Enrollment / Admission #' },
+    { key: 'student_name', label: 'Student Name' },
+    { key: 'father_name', label: 'Father / Guardian Name' },
+    { key: 'class_name', label: 'Class Name' },
+    { key: 'section_name', label: 'Section Name' },
+    { key: 'study_group', label: 'Study Group (9th–12th)' },
+    { key: 'gender', label: 'Gender' },
+    { key: 'dob', label: 'Date of Birth' },
+    { key: 'adm_date', label: 'Admission Date' },
+    { key: 'form_b', label: 'Form-B (13 Digits)' },
+    { key: 'parent_phone', label: 'Parent Phone No (11 Digits)' },
+    { key: 'parent_whatsapp', label: 'Parent WhatsApp No (11 Digits)' },
+    { key: 'father_cnic', label: 'Father / Guardian CNIC' },
+    { key: 'student_status', label: 'Student Status' },
+    { key: 'remarks', label: 'Remarks' },
+    { key: 'address', label: 'Home Address / Village / Mohalla' }
+  ]
+};
+
+const FIELD_AUDIENCE_OPTIONS = {
+  staff: ['Head', 'Teaching', 'Non-Teaching', 'STI'],
+  registry: ['Head', 'Teacher']
+};
+
+function getModuleFieldConfig(mod) {
+  if (!state.fieldConfig || typeof state.fieldConfig !== 'object') {
+    state.fieldConfig = { staff: { labels: {}, hidden: {}, custom: [] }, registry: { labels: {}, hidden: {}, custom: [] } };
+  }
+  if (!state.fieldConfig[mod]) state.fieldConfig[mod] = { labels: {}, hidden: {}, custom: [] };
+  const cfg = state.fieldConfig[mod];
+  if (!cfg.labels) cfg.labels = {};
+  if (!cfg.hidden) cfg.hidden = {};
+  if (!Array.isArray(cfg.custom)) cfg.custom = [];
+  return cfg;
+}
+
+function getFieldLabel(mod, key, defaultLabel) {
+  const cfg = getModuleFieldConfig(mod);
+  return (cfg.labels && cfg.labels[key] && String(cfg.labels[key]).trim()) ? String(cfg.labels[key]).trim() : defaultLabel;
+}
+
+function getFieldViewerRole(mod, recordGroup = null) {
+  if (session?.role === 'deo') return 'DEO';
+  if (mod === 'staff') {
+    if (session?.role === 'staff') {
+      const me = getCurrentStaffRecord();
+      return me?.group || session.staff_group || 'Teaching';
+    }
+    return 'Head';
+  }
+  if (mod === 'registry') {
+    return session?.role === 'staff' ? 'Teacher' : 'Head';
+  }
+  return 'Head';
+}
+
+function isFieldVisible(mod, key, recordGroup = null) {
+  if (session?.role === 'deo') return true;
+  const cfg = getModuleFieldConfig(mod);
+  const hiddenList = Array.isArray(cfg.hidden?.[key]) ? cfg.hidden[key] : [];
+  const viewer = getFieldViewerRole(mod, recordGroup);
+  if (hiddenList.includes(viewer)) return false;
+  if (mod === 'staff' && recordGroup && hiddenList.includes(recordGroup)) return false;
+  return true;
+}
+
+function isCustomFieldVisible(mod, cfDef, recordGroup = null) {
+  if (session?.role === 'deo') return true;
+  const vis = Array.isArray(cfDef.visible_to) && cfDef.visible_to.length ? cfDef.visible_to : FIELD_AUDIENCE_OPTIONS[mod];
+  const viewer = getFieldViewerRole(mod, recordGroup);
+  if (!vis.includes(viewer)) return false;
+  if (mod === 'staff' && recordGroup && session?.role === 'school' && !vis.includes(recordGroup)) return false;
+  return true;
+}
+
+function applyBuiltInFieldConfigToForm(mod, formEl, recordGroup = null) {
+  if (!formEl) return;
+  const builtins = PORTAL_BUILTIN_FIELDS[mod] || [];
+  builtins.forEach(f => {
+    const wrap = formEl.querySelector(`[data-field-wrap="${f.key}"]`);
+    const lbl = formEl.querySelector(`[data-field-label="${f.key}"]`);
+    const customLabel = getFieldLabel(mod, f.key, f.label);
+    if (lbl) {
+      const reqStar = lbl.dataset.required === '1' ? ' *' : '';
+      const extraHint = lbl.querySelector('#st-pno-hint');
+      if (extraHint) {
+        lbl.childNodes[0].textContent = customLabel + ' ';
+      } else {
+        lbl.textContent = customLabel + reqStar;
+      }
+    }
+    if (wrap) {
+      const show = isFieldVisible(mod, f.key, recordGroup);
+      wrap.classList.toggle('field-cfg-hidden', !show);
+      if (!show) wrap.style.display = 'none';
+      else wrap.style.display = '';
+    }
+  });
+}
+
+function renderDeoGlobalCustomFieldsHtml(mod, existingValues = {}, recordGroup = null) {
+  const cfg = getModuleFieldConfig(mod);
+  const visibleCustom = cfg.custom.filter(cf => isCustomFieldVisible(mod, cf, recordGroup));
+  if (!visibleCustom.length) return '';
+  const vals = (existingValues && typeof existingValues === 'object') ? existingValues : {};
+  const inputsHtml = visibleCustom.map(cf => {
+    const val = vals[cf.key] ?? vals[cf.label] ?? '';
+    const reqAttr = cf.required ? 'required' : '';
+    const star = cf.required ? ' *' : '';
+    const audNote = session?.role === 'deo' ? `<span class="text-[9px] text-indigo-600 font-normal ml-1">(${(cf.visible_to || FIELD_AUDIENCE_OPTIONS[mod]).join(', ')})</span>` : '';
+    let ctrl = '';
+    if (cf.type === 'yesno') {
+      ctrl = `<select data-deo-cf="${escapeHtml(cf.key)}" ${reqAttr} class="w-full px-3 py-2 border border-indigo-300 bg-white rounded-lg">
+        <option value="">-- Select --</option>
+        <option value="Yes" ${val==='Yes'?'selected':''}>Yes</option>
+        <option value="No" ${val==='No'?'selected':''}>No</option>
+      </select>`;
+    } else if (cf.type === 'select') {
+      const opts = String(cf.options || '').split(',').map(x => x.trim()).filter(Boolean);
+      ctrl = `<select data-deo-cf="${escapeHtml(cf.key)}" ${reqAttr} class="w-full px-3 py-2 border border-indigo-300 bg-white rounded-lg">
+        <option value="">-- Select --</option>
+        ${opts.map(o => `<option value="${escapeHtml(o)}" ${val===o?'selected':''}>${escapeHtml(o)}</option>`).join('')}
+      </select>`;
+    } else if (cf.type === 'date') {
+      ctrl = `<input type="date" data-deo-cf="${escapeHtml(cf.key)}" ${reqAttr} value="${escapeHtml(val)}" class="w-full px-3 py-2 border border-indigo-300 bg-white rounded-lg" />`;
+    } else if (cf.type === 'number') {
+      ctrl = `<input type="number" step="any" data-deo-cf="${escapeHtml(cf.key)}" ${reqAttr} value="${escapeHtml(val)}" class="w-full px-3 py-2 border border-indigo-300 bg-white rounded-lg" />`;
+    } else {
+      ctrl = `<input type="text" data-deo-cf="${escapeHtml(cf.key)}" ${reqAttr} value="${escapeHtml(val)}" placeholder="Enter ${escapeHtml(cf.label)}" class="w-full px-3 py-2 border border-indigo-300 bg-white rounded-lg" />`;
+    }
+    return `<div><label class="block font-semibold text-indigo-900 mb-1">${escapeHtml(cf.label)}${star}${audNote}</label>${ctrl}</div>`;
+  }).join('');
+
+  return `
+    <div class="sm:col-span-2 lg:col-span-3 p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="font-bold text-indigo-900 text-xs">DEO (SE) Custom Fields</span>
+        <span class="text-[10px] text-indigo-700">Managed centrally from DEO Field Manager</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${inputsHtml}</div>
+    </div>
+  `;
+}
+
+function collectDeoGlobalCustomFields(mod, formEl, baseObj = {}) {
+  const out = { ...(baseObj || {}) };
+  if (!formEl) return out;
+  formEl.querySelectorAll('[data-deo-cf]').forEach(el => {
+    out[el.dataset.deoCf] = el.value.trim();
+  });
+  return out;
+}
+
+async function savePortalFieldConfig(mod) {
+  const cfg = getModuleFieldConfig(mod);
+  saveState();
+  if (isLiveMode && sbClient) {
+    updateCloudSyncPill('saving');
+    const { error } = await sbClient.from('portal_field_config').upsert({
+      module_key: mod,
+      config: cfg,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'module_key' });
+    updateCloudSyncPill();
+    if (error) {
+      toast('Saved locally. To sync fields across all 124 schools, run Section 16 SQL in Supabase (' + error.message + ')', 'error');
+      return false;
+    }
+  }
+  return true;
+}
+
+function openFieldManagerModal(mod = 'staff') {
+  if (session?.role !== 'deo') return toast('Only DEO (SE) Admin can manage portal fields.', 'error');
+  const modTitle = mod === 'staff' ? 'Staff Directory' : 'Student Registry (SIS)';
+  const audOpts = FIELD_AUDIENCE_OPTIONS[mod] || ['Head'];
+  const builtins = PORTAL_BUILTIN_FIELDS[mod] || [];
+  const cfg = JSON.parse(JSON.stringify(getModuleFieldConfig(mod)));
+  let activeTab = 'custom'; // 'custom' | 'builtin'
+
+  function draw() {
+    const customListHtml = cfg.custom.length === 0
+      ? '<div class="p-4 text-center text-xs text-slate-400 border border-dashed rounded-xl">No custom fields added yet. Use the form above to add your first field (e.g. Blood Group, Domicile, Transport, Hafiz-e-Quran, etc.).</div>'
+      : cfg.custom.map((cf, idx) => `
+          <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-slate-900">${escapeHtml(cf.label)} <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 ml-1">${escapeHtml(cf.type)}</span> ${cf.required ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">Required</span>' : ''}</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Visible to: <strong>${escapeHtml((cf.visible_to || audOpts).join(', '))}</strong>${cf.type === 'select' && cf.options ? ' • Options: ' + escapeHtml(cf.options) : ''}</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-fm-del-cf="${idx}" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px]">Delete</button>
+            </div>
+          </div>
+        `).join('');
+
+    const builtinRowsHtml = builtins.map(f => {
+      const curLabel = cfg.labels[f.key] || '';
+      const hiddenArr = Array.isArray(cfg.hidden[f.key]) ? cfg.hidden[f.key] : [];
+      const audChecks = audOpts.map(a => `
+        <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer">
+          <input type="checkbox" data-fm-vis="${f.key}" data-fm-aud="${a}" ${!hiddenArr.includes(a) ? 'checked' : ''} class="rounded text-emerald-700" />
+          <span>${a}</span>
+        </label>
+      `).join('');
+      return `
+        <tr class="border-b border-slate-100 hover:bg-slate-50">
+          <td class="px-2.5 py-2 font-medium text-slate-600">${escapeHtml(f.label)}</td>
+          <td class="px-2.5 py-2">
+            <input data-fm-lbl="${f.key}" value="${escapeHtml(curLabel)}" placeholder="${escapeHtml(f.label)}" class="w-full px-2 py-1 border border-slate-300 rounded text-xs" />
+          </td>
+          <td class="px-2.5 py-2"><div class="flex flex-wrap gap-2.5">${audChecks}</div></td>
+        </tr>
+      `;
+    }).join('');
+
+    openModal(`⚙ DEO Field Manager — ${modTitle}`, `
+      <div class="space-y-4 text-xs">
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+          <strong>No-Code Front-End Control:</strong> Add new fields, rename existing field labels, and decide who can see each field across all 124 schools — no coding needed.
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex gap-2">
+            <button type="button" id="fm-tab-custom" class="px-3.5 py-2 rounded-lg font-bold ${activeTab==='custom'?'bg-emerald-700 text-white':'bg-slate-100 text-slate-700 hover:bg-slate-200'}">1. Add / Manage Custom Fields (${cfg.custom.length})</button>
+            <button type="button" id="fm-tab-builtin" class="px-3.5 py-2 rounded-lg font-bold ${activeTab==='builtin'?'bg-emerald-700 text-white':'bg-slate-100 text-slate-700 hover:bg-slate-200'}">2. Rename &amp; Visibility of Existing Fields (${builtins.length})</button>
+          </div>
+          <button type="button" id="fm-reset-btn" class="text-rose-700 hover:underline font-semibold text-[11px]">Reset Labels/Visibility</button>
+        </div>
+
+        ${activeTab === 'custom' ? `
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div class="font-bold text-slate-800">+ Add New Field to ${modTitle}</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block font-semibold text-slate-600 mb-1">Field Name / Label *</label>
+                <input id="fm-new-label" placeholder="e.g. Blood Group, Domicile, Hafiz" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-600 mb-1">Field Type</label>
+                <select id="fm-new-type" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                  <option value="text">Text</option>
+                  <option value="number">Number</option>
+                  <option value="date">Date</option>
+                  <option value="yesno">Yes / No</option>
+                  <option value="select">Dropdown (Comma-separated)</option>
+                </select>
+              </div>
+              <div class="flex items-end">
+                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white cursor-pointer w-full">
+                  <input type="checkbox" id="fm-new-req" class="rounded text-emerald-700" />
+                  <span class="font-semibold text-slate-700">Mandatory Field</span>
+                </label>
+              </div>
+            </div>
+            <div id="fm-opts-wrap" class="hidden">
+              <label class="block font-semibold text-slate-600 mb-1">Dropdown Options (comma-separated)</label>
+              <input id="fm-new-opts" placeholder="e.g. A+, A-, B+, B-, O+, O-, AB+, AB-" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="font-semibold text-slate-700">Show To:</span>
+                ${audOpts.map(a => `
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" data-fm-new-aud="${a}" checked class="rounded text-emerald-700" />
+                    <span class="font-medium text-slate-700">${a}</span>
+                  </label>
+                `).join('')}
+              </div>
+              <button type="button" id="fm-add-cf-btn" class="px-4 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold">+ Add Field</button>
+            </div>
+          </div>
+          <div class="space-y-2 max-h-60 overflow-y-auto">${customListHtml}</div>
+        ` : `
+          <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-80">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-100 text-slate-600 uppercase sticky top-0">
+                <tr>
+                  <th class="px-2.5 py-2">Default Field</th>
+                  <th class="px-2.5 py-2">Custom Display Name (Leave blank for default)</th>
+                  <th class="px-2.5 py-2">Show To (Uncheck to Hide)</th>
+                </tr>
+              </thead>
+              <tbody>${builtinRowsHtml}</tbody>
+            </table>
+          </div>
+        `}
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
+          <button type="button" id="fm-save-all" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Save &amp; Apply to All Schools</button>
+        </div>
+      </div>
+    `, 'max-w-4xl');
+
+    function captureBuiltinEdits() {
+      document.querySelectorAll('[data-fm-lbl]').forEach(el => {
+        const k = el.dataset.fmLbl;
+        const v = el.value.trim();
+        if (v) cfg.labels[k] = v; else delete cfg.labels[k];
+      });
+      if (document.querySelectorAll('[data-fm-vis]').length > 0) {
+        const map = {};
+        document.querySelectorAll('[data-fm-vis]').forEach(el => {
+          const k = el.dataset.fmVis;
+          const a = el.dataset.fmAud;
+          if (!map[k]) map[k] = [];
+          if (!el.checked) map[k].push(a);
+        });
+        Object.entries(map).forEach(([k, arr]) => {
+          if (arr.length) cfg.hidden[k] = arr; else delete cfg.hidden[k];
+        });
+      }
+    }
+
+    document.getElementById('fm-tab-custom').addEventListener('click', () => { captureBuiltinEdits(); activeTab = 'custom'; draw(); });
+    document.getElementById('fm-tab-builtin').addEventListener('click', () => { activeTab = 'builtin'; draw(); });
+    document.getElementById('fm-reset-btn').addEventListener('click', () => {
+      cfg.labels = {};
+      cfg.hidden = {};
+      draw();
+      toast('Labels and visibility reset to default (click Save to apply)');
+    });
+
+    document.getElementById('fm-new-type')?.addEventListener('change', e => {
+      document.getElementById('fm-opts-wrap')?.classList.toggle('hidden', e.target.value !== 'select');
+    });
+
+    document.getElementById('fm-add-cf-btn')?.addEventListener('click', () => {
+      const label = document.getElementById('fm-new-label').value.trim();
+      if (!label) return toast('Please enter a Field Name / Label', 'error');
+      const type = document.getElementById('fm-new-type').value;
+      const options = document.getElementById('fm-new-opts')?.value.trim() || '';
+      const required = !!document.getElementById('fm-new-req')?.checked;
+      const visible_to = Array.from(document.querySelectorAll('[data-fm-new-aud]:checked')).map(el => el.dataset.fmNewAud);
+      if (!visible_to.length) return toast('Select at least one group to show this field to', 'error');
+      const key = 'cf_' + label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + String(Date.now()).slice(-4);
+      cfg.custom.push({ key, label, type, options, required, visible_to });
+      draw();
+    });
+
+    document.querySelectorAll('[data-fm-del-cf]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        cfg.custom.splice(Number(btn.dataset.fmDelCf), 1);
+        draw();
+      });
+    });
+
+    document.getElementById('fm-save-all').addEventListener('click', async () => {
+      captureBuiltinEdits();
+      state.fieldConfig[mod] = cfg;
+      const ok = await savePortalFieldConfig(mod);
+      closeModal();
+      if (mod === 'staff') renderStaff();
+      else if (mod === 'registry') renderStudentRegistry();
+      if (ok) toast(`${modTitle} field settings saved & synced to all schools ✓`);
+    });
+  }
+  draw();
+}

@@ -474,6 +474,7 @@ function renderStudentRegistry(searchQuery = '', schoolFilter = 'All', classFilt
             </button>
             <button id="reg-def-export" class="px-3 py-2 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold" title="Download students missing Form-B or Parent Phone">Missing B-Form/Phone</button>
             <button id="reg-reload" class="px-2.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold">↻</button>
+            ${isDeo ? `<button id="reg-manage-fields" class="px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1" title="Add/Rename/Hide Student Registry Fields">⚙ Manage Fields</button>` : ''}
             ${!isStaff ? `<button id="reg-add-btn" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Add Student</button>` : ''}
           </div>
         </div>
@@ -567,6 +568,7 @@ function renderStudentRegistry(searchQuery = '', schoolFilter = 'All', classFilt
   document.getElementById('reg-import-pdf')?.addEventListener('click', openSisPdfImportModal);
   document.getElementById('reg-tpl-csv')?.addEventListener('click', downloadRegistryCsvTemplate);
   document.getElementById('reg-import-csv')?.addEventListener('click', openRegistryCsvImportModal);
+  document.getElementById('reg-manage-fields')?.addEventListener('click', () => openFieldManagerModal('registry'));
   document.getElementById('reg-add-btn')?.addEventListener('click', () => openRegistryStudentModal(null));
   document.getElementById('reg-custom-export').addEventListener('click', () => {
     const titleSuffix = [classFilter !== 'All' ? `Class ${classFilter}` : '', sectionFilter !== 'All' ? `Sec ${sectionFilter}` : ''].filter(Boolean).join(' ');
@@ -600,9 +602,25 @@ function renderStudentRegistry(searchQuery = '', schoolFilter = 'All', classFilt
 // ============================================================================
 // SELECTED-FIELDS EXPORT MODAL (PDF & EXCEL)
 // ============================================================================
+function getRegistryExportCols() {
+  const base = REGISTRY_EXPORT_COLS.map(c => ({
+    ...c,
+    label: getFieldLabel('registry', c.key, c.label)
+  }));
+  const cfg = getModuleFieldConfig('registry');
+  const extras = (cfg.custom || []).map(cf => ({
+    key: cf.key,
+    label: cf.label,
+    defaultOn: true,
+    get: r => (r.custom_fields && (r.custom_fields[cf.key] ?? r.custom_fields[cf.label])) || ''
+  }));
+  return [...base, ...extras];
+}
+
 function openRegistryCustomExportModal(studentList, titleSuffix = '') {
+  const allExportCols = getRegistryExportCols();
   if (!studentList || studentList.length === 0) return toast('No students to export.', 'error');
-  const checksHtml = REGISTRY_EXPORT_COLS.map(c => `
+  const checksHtml = allExportCols.map(c => `
     <label class="inline-flex items-center gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs">
       <input type="checkbox" data-reg-exp-col="${c.key}" ${c.defaultOn ? 'checked' : ''} class="rounded text-emerald-700" />
       <span class="font-medium text-slate-700">${escapeHtml(c.label)}</span>
@@ -629,7 +647,7 @@ function openRegistryCustomExportModal(studentList, titleSuffix = '') {
 
   function getSelectedCols() {
     const keys = new Set(Array.from(document.querySelectorAll('[data-reg-exp-col]:checked')).map(el => el.dataset.regExpCol));
-    return REGISTRY_EXPORT_COLS.filter(c => keys.has(c.key));
+    return allExportCols.filter(c => keys.has(c.key));
   }
 
   document.getElementById('rexp-all').addEventListener('click', () => {
@@ -637,7 +655,7 @@ function openRegistryCustomExportModal(studentList, titleSuffix = '') {
   });
   document.getElementById('rexp-def').addEventListener('click', () => {
     document.querySelectorAll('[data-reg-exp-col]').forEach(el => {
-      const col = REGISTRY_EXPORT_COLS.find(c => c.key === el.dataset.regExpCol);
+      const col = allExportCols.find(c => c.key === el.dataset.regExpCol);
       el.checked = !!col?.defaultOn;
     });
   });
@@ -728,18 +746,28 @@ function openSisPdfImportModal() {
         return;
       }
 
-      // Smart Re-Import matching
+      // Smart Re-Import matching (prevent two parsed students from claiming the same existing UUID)
       const existing = state.studentRegistry.filter(x => x.school_id === targetSchool.id);
       const byEnrl = new Map(existing.filter(x => x.enrl_no).map(x => [String(x.enrl_no).trim(), x]));
       const byFormB = new Map(existing.filter(x => x.form_b).map(x => [String(x.form_b).replace(/\D/g, ''), x]));
+      const usedMatchIds = new Set();
 
       let newCnt = 0, updCnt = 0, unchCnt = 0, dupFlagCnt = 0;
       const mergedList = [];
 
       for (const s of parsed.students) {
         if (s.sis_dup_bform) dupFlagCnt++;
+        const cleanEnrl = String(s.enrl_no || '').trim();
         const cleanB = String(s.form_b || '').replace(/\D/g, '');
-        const match = (s.enrl_no && byEnrl.get(String(s.enrl_no).trim())) || (cleanB && byFormB.get(cleanB)) || null;
+        let match = null;
+        const enrlCand = cleanEnrl ? byEnrl.get(cleanEnrl) : null;
+        if (enrlCand && !usedMatchIds.has(enrlCand.id)) {
+          match = enrlCand;
+        } else if (cleanB) {
+          const bCand = byFormB.get(cleanB);
+          if (bCand && !usedMatchIds.has(bCand.id)) match = bCand;
+        }
+        if (match) usedMatchIds.add(match.id);
         if (match) {
           const changed = match.student_name !== s.student_name || match.class_name !== s.class_name || match.section_name !== s.section_name || match.study_group !== s.study_group || match.form_b !== s.form_b || match.dob !== s.dob || !!match.sis_dup_bform !== !!s.sis_dup_bform;
           if (changed) updCnt++; else unchCnt++;
@@ -846,9 +874,11 @@ function openSisPdfImportModal() {
     let ok = true;
     if (isLiveMode && sbClient) {
       updateCloudSyncPill('saving');
-      for (let i = 0; i < preparedBatch.length; i += 200) {
-        const chunk = preparedBatch.slice(i, i + 200).map(buildRegistryDbPayload);
-        const { error } = await sbClient.from('student_registry').upsert(chunk);
+      // Deduplicate by id across entire batch so PostgreSQL ON CONFLICT DO UPDATE never sees a duplicate PK in one chunk
+      const uniqueBatch = Array.from(new Map(preparedBatch.map(item => [item.id, item])).values());
+      for (let i = 0; i < uniqueBatch.length; i += 200) {
+        const chunk = uniqueBatch.slice(i, i + 200).map(buildRegistryDbPayload);
+        const { error } = await sbClient.from('student_registry').upsert(chunk, { onConflict: 'id' });
         if (error) {
           ok = false;
           toast('Supabase Student Registry error: ' + error.message, 'error');
@@ -985,64 +1015,64 @@ function openRegistryStudentModal(regId) {
           <select id="rs-school" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${schOpts}</select>
         </div>
       ` : ''}
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Enrollment / Admission #</label>
+      <div data-field-wrap="enrl_no">
+        <label data-field-label="enrl_no" class="block font-semibold text-slate-600 mb-1">Enrollment / Admission #</label>
         <input id="rs-enrl" value="${escapeHtml(r.enrl_no)}" ${ro} />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Student Name *</label>
+      <div data-field-wrap="student_name">
+        <label data-field-label="student_name" data-required="1" class="block font-semibold text-slate-600 mb-1">Student Name *</label>
         <input id="rs-name" required value="${escapeHtml(r.student_name)}" ${ro} />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Father / Guardian Name</label>
+      <div data-field-wrap="father_name">
+        <label data-field-label="father_name" class="block font-semibold text-slate-600 mb-1">Father / Guardian Name</label>
         <input id="rs-father" value="${escapeHtml(r.father_name)}" ${ro} />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Class Name *</label>
+      <div data-field-wrap="class_name">
+        <label data-field-label="class_name" data-required="1" class="block font-semibold text-slate-600 mb-1">Class Name *</label>
         <input id="rs-class" list="rs-class-list" required value="${escapeHtml(r.class_name)}" placeholder="e.g. ECE, Nursery, 6, 9th, 10th" ${ro} />
         <datalist id="rs-class-list">${REGISTRY_CLASSES_ORDER.map(c => `<option value="${c}">`).join('')}</datalist>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Section Name</label>
+      <div data-field-wrap="section_name">
+        <label data-field-label="section_name" class="block font-semibold text-slate-600 mb-1">Section Name</label>
         <input id="rs-section" value="${escapeHtml(r.section_name)}" placeholder="e.g. A, B, Green" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Study Group (9th–12th)</label>
+      <div data-field-wrap="study_group">
+        <label data-field-label="study_group" class="block font-semibold text-slate-600 mb-1">Study Group (9th–12th)</label>
         <input id="rs-group" value="${escapeHtml(r.study_group)}" placeholder="e.g. Biology, CS, Arts, ICS" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Gender</label>
+      <div data-field-wrap="gender">
+        <label data-field-label="gender" class="block font-semibold text-slate-600 mb-1">Gender</label>
         <select id="rs-gender" ${isStaff?'disabled':''} class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option value="Male" ${r.gender==='Male'?'selected':''}>Male</option>
           <option value="Female" ${r.gender==='Female'?'selected':''}>Female</option>
         </select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Date of Birth</label>
+      <div data-field-wrap="dob">
+        <label data-field-label="dob" class="block font-semibold text-slate-600 mb-1">Date of Birth</label>
         <input id="rs-dob" type="date" value="${escapeHtml(r.dob)}" ${ro} />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Admission Date</label>
+      <div data-field-wrap="adm_date">
+        <label data-field-label="adm_date" class="block font-semibold text-slate-600 mb-1">Admission Date</label>
         <input id="rs-adm" type="date" value="${escapeHtml(r.adm_date)}" ${ro} />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Form-B (13 Digits)</label>
+      <div data-field-wrap="form_b">
+        <label data-field-label="form_b" class="block font-semibold text-slate-600 mb-1">Form-B (13 Digits)</label>
         <input id="rs-formb" value="${escapeHtml(r.form_b)}" placeholder="3230312345671" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
       </div>
-      <div>
-        <label class="block font-semibold text-emerald-700 mb-1">Parent Phone No (11 Digits)</label>
+      <div data-field-wrap="parent_phone">
+        <label data-field-label="parent_phone" class="block font-semibold text-emerald-700 mb-1">Parent Phone No (11 Digits)</label>
         <input id="rs-phone" value="${escapeHtml(r.parent_phone)}" placeholder="0300-1234567" class="w-full px-3 py-2 border border-emerald-400 rounded-lg font-mono" />
       </div>
-      <div>
-        <label class="block font-semibold text-emerald-700 mb-1">Parent WhatsApp No (11 Digits)</label>
+      <div data-field-wrap="parent_whatsapp">
+        <label data-field-label="parent_whatsapp" class="block font-semibold text-emerald-700 mb-1">Parent WhatsApp No (11 Digits)</label>
         <input id="rs-wa" value="${escapeHtml(r.parent_whatsapp)}" placeholder="0300-1234567" class="w-full px-3 py-2 border border-emerald-400 rounded-lg font-mono" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Father / Guardian CNIC</label>
+      <div data-field-wrap="father_cnic">
+        <label data-field-label="father_cnic" class="block font-semibold text-slate-600 mb-1">Father / Guardian CNIC</label>
         <input id="rs-fcnic" value="${escapeHtml(r.father_cnic)}" placeholder="32303-1234567-1" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Student Status</label>
+      <div data-field-wrap="student_status">
+        <label data-field-label="student_status" class="block font-semibold text-slate-600 mb-1">Student Status</label>
         <select id="rs-status" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option ${r.student_status==='Active'?'selected':''}>Active</option>
           <option ${r.student_status==='Struck Off'?'selected':''}>Struck Off</option>
@@ -1050,14 +1080,15 @@ function openRegistryStudentModal(regId) {
           <option ${r.student_status==='Passed Out'?'selected':''}>Passed Out</option>
         </select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Remarks</label>
+      <div data-field-wrap="remarks">
+        <label data-field-label="remarks" class="block font-semibold text-slate-600 mb-1">Remarks</label>
         <input id="rs-remarks" value="${escapeHtml(r.remarks)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div class="sm:col-span-2 lg:col-span-3">
-        <label class="block font-semibold text-slate-600 mb-1">Home Address / Village / Mohalla</label>
+      <div data-field-wrap="address" class="sm:col-span-2 lg:col-span-3">
+        <label data-field-label="address" class="block font-semibold text-slate-600 mb-1">Home Address / Village / Mohalla</label>
         <input id="rs-addr" value="${escapeHtml(r.address)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
+      ${renderDeoGlobalCustomFieldsHtml('registry', r.custom_fields)}
       <div class="sm:col-span-2 lg:col-span-3 flex justify-end gap-2 pt-3 border-t border-slate-200">
         <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
         <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Save Student</button>
@@ -1065,6 +1096,7 @@ function openRegistryStudentModal(regId) {
     </form>
   `, 'max-w-3xl');
 
+  applyBuiltInFieldConfigToForm('registry', document.getElementById('reg-stu-form'));
   ['rs-phone', 'rs-wa'].forEach(id => {
     document.getElementById(id).addEventListener('input', e => e.target.value = formatPhoneDash(e.target.value));
   });
@@ -1098,7 +1130,8 @@ function openRegistryStudentModal(regId) {
       father_cnic: document.getElementById('rs-fcnic').value.trim(),
       student_status: document.getElementById('rs-status').value,
       remarks: document.getElementById('rs-remarks').value.trim(),
-      address: document.getElementById('rs-addr').value.trim()
+      address: document.getElementById('rs-addr').value.trim(),
+      custom_fields: collectDeoGlobalCustomFields('registry', document.getElementById('reg-stu-form'), r.custom_fields || {})
     };
 
     let ok = true;

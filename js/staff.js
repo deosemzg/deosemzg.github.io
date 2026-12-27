@@ -43,6 +43,30 @@ const STAFF_EXPORT_COLS = [
   { label: 'Mode of Appointment', get: r => r.mode_of_appointment }
 ];
 
+function getStaffExportCols() {
+  const keyMap = {
+    'Personal No': 'personal_no', 'Markaz': 'markaz', 'District': 'district', 'Tehsil': 'tehsil',
+    'Group': 'group', 'Name': 'name', 'Parentage': 'parentage', 'Gender': 'gender',
+    'Designation': 'designation', 'Posted As': 'posted_as', 'BPS': 'bps', 'Academic Qual': 'academic_qual',
+    'Subject': 'subject', 'Prof. Qual': 'prof_qual', 'DOB': 'dob', 'Govt Entry Date': 'govt_entry_date',
+    '1st Joining SED As': 'first_sed_as', 'Contract / Regular': 'employment_type',
+    'Present School Date': 'present_school_date', 'Selectee / Promotee': 'channel',
+    'Current Post Date': 'current_post_date', 'Cell No': 'cell_no', 'WhatsApp No': 'whatsapp_no',
+    'CNIC No': 'cnic', 'Email': 'email', 'GP Fund No': 'gp_fund_no', 'Salary Bank': 'bank_name',
+    'IBAN': 'iban', 'DDO Code': 'ddo_code', 'Home Address': 'address', 'Mode of Appointment': 'mode_of_appointment'
+  };
+  const base = STAFF_EXPORT_COLS.map(c => ({
+    ...c,
+    label: keyMap[c.label] ? getFieldLabel('staff', keyMap[c.label], c.label) : c.label
+  }));
+  const cfg = getModuleFieldConfig('staff');
+  const extras = (cfg.custom || []).map(cf => ({
+    label: cf.label,
+    get: r => (r.custom_fields && (r.custom_fields[cf.key] ?? r.custom_fields[cf.label])) || ''
+  }));
+  return [...base, ...extras];
+}
+
 let staffPage = 1;
 const STAFF_PAGE_SIZE = 50;
 let staffSearchTimer = null;
@@ -127,6 +151,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
             <i data-lucide="id-card" class="w-3.5 h-3.5"></i> Staff Profiles PDF
           </button>
           <button id="stf-reload-btn" class="px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5" title="Reload staff from Live Supabase"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Reload</button>
+          ${session?.role === 'deo' ? `<button id="stf-manage-fields" class="px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1" title="Add/Rename/Hide Staff Directory Fields">⚙ Manage Fields</button>` : ''}
           <button id="stf-add-btn" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">+ Add Staff</button>
         </div>
       </div>
@@ -235,6 +260,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       else await syncFromSupabase();
     }
     saveState();
+    refreshRoleSidebarVisibility();
     renderStaff();
     toast(`Imported ${added} staff member(s)`);
   }));
@@ -246,17 +272,19 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
     lucide.createIcons();
     toast(`Loaded ${getVisibleStaff().length} staff record(s) from Supabase`);
   });
+  document.getElementById('stf-manage-fields')?.addEventListener('click', () => openFieldManagerModal('staff'));
   document.getElementById('stf-add-btn').addEventListener('click', () => openStaffModal(null));
   document.getElementById('stf-exp-excel').addEventListener('click', () => {
-    const mapped = list.map(r => Object.fromEntries(STAFF_EXPORT_COLS.map(c => [c.label, c.get(r)])));
+    const expCols = getStaffExportCols();
+    const mapped = list.map(r => Object.fromEntries(expCols.map(c => [c.label, c.get(r)])));
     exportToExcel('Staff_Directory_DEA_Muzaffargarh', mapped);
   });
   document.getElementById('stf-exp-pdf').addEventListener('click', () => {
-    const cols = STAFF_EXPORT_COLS.slice(0, 10);
+    const cols = getStaffExportCols().slice(0, 10);
     exportToPDF('Staff Directory', cols.map(c => c.label), list.map(r => cols.map(c => String(c.get(r) ?? ''))), 'Staff_Directory_DEA_Muzaffargarh');
   });
   document.getElementById('stf-custom-export').addEventListener('click', () => {
-    openCustomExportModal('Staff Directory', STAFF_EXPORT_COLS, () => list, 'Staff_Custom_Export');
+    openCustomExportModal('Staff Directory', getStaffExportCols(), () => list, 'Staff_Custom_Export');
   });
   document.getElementById('stf-exp-profiles-pdf')?.addEventListener('click', () => {
     if (!list.length) return toast('No staff records to export', 'error');
@@ -270,6 +298,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       sbRemove('staff', b.dataset.delStaff);
       state.staff = state.staff.filter(x => x.id !== b.dataset.delStaff);
       saveState();
+      refreshRoleSidebarVisibility();
       renderStaff(searchQuery, groupFilter, staffPage);
       lucide.createIcons();
       toast('Staff record deleted');
@@ -299,80 +328,80 @@ function openStaffModal(staffId) {
 
   openModal(staffId ? `Edit Staff — ${r.name}` : 'Add New Staff Member', `
     <form id="staff-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">ID (Personal No) <span id="st-pno-hint" class="text-[10px] font-normal text-amber-700"></span></label>
+      <div data-field-wrap="personal_no">
+        <label data-field-label="personal_no" class="block font-semibold text-slate-600 mb-1">ID (Personal No) <span id="st-pno-hint" class="text-[10px] font-normal text-amber-700"></span></label>
         <input id="st-pno" value="${escapeHtml(r.personal_no)}" placeholder="Auto-uses CNIC for STIs" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div class="sm:col-span-2">
         <label class="block font-semibold text-slate-600 mb-1">School Name *</label>
         <select id="st-school" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${schoolOpts}</select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Markaz</label>
+      <div data-field-wrap="markaz">
+        <label data-field-label="markaz" class="block font-semibold text-slate-600 mb-1">Markaz</label>
         <input id="st-markaz" value="${escapeHtml(r.markaz)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">District (Punjab)</label>
+      <div data-field-wrap="district">
+        <label data-field-label="district" class="block font-semibold text-slate-600 mb-1">District (Punjab)</label>
         <select id="st-dist" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${distOpts}</select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Tehsil</label>
+      <div data-field-wrap="tehsil">
+        <label data-field-label="tehsil" class="block font-semibold text-slate-600 mb-1">Tehsil</label>
         <select id="st-tehsil" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Group *</label>
+      <div data-field-wrap="group">
+        <label data-field-label="group" data-required="1" class="block font-semibold text-slate-600 mb-1">Group *</label>
         <select id="st-group" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option ${r.group==='Teaching'?'selected':''}>Teaching</option>
           <option ${r.group==='Non-Teaching'?'selected':''}>Non-Teaching</option>
           <option ${r.group==='STI'?'selected':''}>STI</option>
         </select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Full Name *</label>
+      <div data-field-wrap="name">
+        <label data-field-label="name" data-required="1" class="block font-semibold text-slate-600 mb-1">Full Name *</label>
         <input id="st-name" required value="${escapeHtml(r.name)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Parentage</label>
+      <div data-field-wrap="parentage">
+        <label data-field-label="parentage" class="block font-semibold text-slate-600 mb-1">Parentage</label>
         <input id="st-parent" value="${escapeHtml(r.parentage)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Gender</label>
+      <div data-field-wrap="gender">
+        <label data-field-label="gender" class="block font-semibold text-slate-600 mb-1">Gender</label>
         <select id="st-gender" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option ${r.gender==='Male'?'selected':''}>Male</option>
           <option ${r.gender==='Female'?'selected':''}>Female</option>
         </select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Designation</label>
+      <div data-field-wrap="designation">
+        <label data-field-label="designation" class="block font-semibold text-slate-600 mb-1">Designation</label>
         <select id="st-desig" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${desigOpts(r.designation)}</select>
         <input id="st-desig-other" class="hidden mt-1 w-full px-3 py-1.5 border border-emerald-400 rounded-lg" placeholder="New designation..." />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Posted As</label>
+      <div data-field-wrap="posted_as">
+        <label data-field-label="posted_as" class="block font-semibold text-slate-600 mb-1">Posted As</label>
         <select id="st-posted" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${desigOpts(r.posted_as)}</select>
         <input id="st-posted-other" class="hidden mt-1 w-full px-3 py-1.5 border border-emerald-400 rounded-lg" placeholder="New designation..." />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">BPS (01–22)</label>
+      <div data-field-wrap="bps">
+        <label data-field-label="bps" class="block font-semibold text-slate-600 mb-1">BPS (01–22)</label>
         <select id="st-bps" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${bpsOpts}</select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Academic Qualification</label>
+      <div data-field-wrap="academic_qual">
+        <label data-field-label="academic_qual" class="block font-semibold text-slate-600 mb-1">Academic Qualification</label>
         <select id="st-aqual" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${qualOpts(state.customLookups.academic_quals, r.academic_qual)}</select>
         <input id="st-aqual-other" class="hidden mt-1 w-full px-3 py-1.5 border border-emerald-400 rounded-lg" placeholder="Enter qualification..." />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Subject</label>
+      <div data-field-wrap="subject">
+        <label data-field-label="subject" class="block font-semibold text-slate-600 mb-1">Subject</label>
         <select id="st-subj" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${qualOpts(state.customLookups.subjects, r.subject)}</select>
         <input id="st-subj-other" class="hidden mt-1 w-full px-3 py-1.5 border border-emerald-400 rounded-lg" placeholder="Enter subject..." />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Professional Qualification</label>
+      <div data-field-wrap="prof_qual">
+        <label data-field-label="prof_qual" class="block font-semibold text-slate-600 mb-1">Professional Qualification</label>
         <select id="st-pqual" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${qualOpts(state.customLookups.prof_quals, r.prof_qual)}</select>
         <input id="st-pqual-other" class="hidden mt-1 w-full px-3 py-1.5 border border-emerald-400 rounded-lg" placeholder="Enter prof. qual..." />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Date of Birth</label>
+      <div data-field-wrap="dob">
+        <label data-field-label="dob" class="block font-semibold text-slate-600 mb-1">Date of Birth</label>
         <input id="st-dob" type="date" value="${escapeHtml(r.dob)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div>
@@ -383,16 +412,16 @@ function openStaffModal(staffId) {
         <label class="block font-semibold text-slate-600 mb-1">Total Age (Auto)</label>
         <input id="st-age" readonly class="w-full px-3 py-2 border border-slate-200 bg-slate-100 rounded-lg font-semibold text-emerald-800" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Date of Entry in Govt. Service</label>
+      <div data-field-wrap="govt_entry_date">
+        <label data-field-label="govt_entry_date" class="block font-semibold text-slate-600 mb-1">Date of Entry in Govt. Service</label>
         <input id="st-govt-date" type="date" value="${escapeHtml(r.govt_entry_date)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">1st Joining in SED As</label>
+      <div data-field-wrap="first_sed_as">
+        <label data-field-label="first_sed_as" class="block font-semibold text-slate-600 mb-1">1st Joining in SED As</label>
         <select id="st-first-sed" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${desigOpts(r.first_sed_as)}</select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Contract or Regular</label>
+      <div data-field-wrap="employment_type">
+        <label data-field-label="employment_type" class="block font-semibold text-slate-600 mb-1">Contract or Regular</label>
         <select id="st-emp-type" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option value="Regular" ${r.employment_type==='Regular'?'selected':''}>Regular</option>
           <option value="Contract" ${r.employment_type==='Contract'?'selected':''}>Contract</option>
@@ -410,12 +439,12 @@ function openStaffModal(staffId) {
         <label class="block font-semibold text-slate-600 mb-1">Date of Regular</label>
         <input id="st-reg-date" type="date" value="${escapeHtml(r.regular_date)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Joining in Present School</label>
+      <div data-field-wrap="present_school_date">
+        <label data-field-label="present_school_date" class="block font-semibold text-slate-600 mb-1">Joining in Present School</label>
         <input id="st-pres-date" type="date" value="${escapeHtml(r.present_school_date)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Selectee / Promotee</label>
+      <div data-field-wrap="channel">
+        <label data-field-label="channel" class="block font-semibold text-slate-600 mb-1">Selectee / Promotee</label>
         <select id="st-channel" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option value="Selectee" ${r.channel==='Selectee'?'selected':''}>Selectee</option>
           <option value="Promotee" ${r.channel==='Promotee'?'selected':''}>Promotee</option>
@@ -429,54 +458,55 @@ function openStaffModal(staffId) {
         <label class="block font-semibold text-slate-600 mb-1">Promoted School Name</label>
         <select id="st-promo-school" class="w-full px-3 py-2 border border-slate-300 rounded-lg"><option value="">-- Select School --</option>${allSchoolOpts}</select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Current Post Joining Date</label>
+      <div data-field-wrap="current_post_date">
+        <label data-field-label="current_post_date" class="block font-semibold text-slate-600 mb-1">Current Post Joining Date</label>
         <input id="st-curr-date" type="date" value="${escapeHtml(r.current_post_date)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Cell No. (With Dash)</label>
+      <div data-field-wrap="cell_no">
+        <label data-field-label="cell_no" class="block font-semibold text-slate-600 mb-1">Cell No. (With Dash)</label>
         <input id="st-cell" value="${escapeHtml(r.cell_no)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="0300-1234567" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">WhatsApp No. (With Dash)</label>
+      <div data-field-wrap="whatsapp_no">
+        <label data-field-label="whatsapp_no" class="block font-semibold text-slate-600 mb-1">WhatsApp No. (With Dash)</label>
         <input id="st-wa" value="${escapeHtml(r.whatsapp_no)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="0300-1234567" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">CNIC No. (With Dashes)</label>
+      <div data-field-wrap="cnic">
+        <label data-field-label="cnic" class="block font-semibold text-slate-600 mb-1">CNIC No. (With Dashes)</label>
         <input id="st-cnic" value="${escapeHtml(r.cnic)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="32303-1234567-1" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Email Address</label>
+      <div data-field-wrap="email">
+        <label data-field-label="email" class="block font-semibold text-slate-600 mb-1">Email Address</label>
         <input id="st-email" type="email" value="${escapeHtml(r.email)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div id="wrap-gp-fund">
-        <label class="block font-semibold text-slate-600 mb-1">GP.FUND No.</label>
+      <div id="wrap-gp-fund" data-field-wrap="gp_fund_no">
+        <label data-field-label="gp_fund_no" class="block font-semibold text-slate-600 mb-1">GP.FUND No.</label>
         <input id="st-gp" value="${escapeHtml(r.gp_fund_no)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Salary Account Bank Name</label>
+      <div data-field-wrap="bank_name">
+        <label data-field-label="bank_name" class="block font-semibold text-slate-600 mb-1">Salary Account Bank Name</label>
         <select id="st-bank" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${bankOpts}</select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">IBAN (24 Digits — optional if adding later)</label>
+      <div data-field-wrap="iban">
+        <label data-field-label="iban" class="block font-semibold text-slate-600 mb-1">IBAN (24 Digits — optional if adding later)</label>
         <input id="st-iban" maxlength="24" value="${escapeHtml(r.iban)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" placeholder="PK36NBPA0000001122334455" />
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">DDO Code (From School)</label>
+      <div data-field-wrap="ddo_code">
+        <label data-field-label="ddo_code" class="block font-semibold text-slate-600 mb-1">DDO Code (From School)</label>
         <select id="st-ddo" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"></select>
       </div>
-      <div>
-        <label class="block font-semibold text-slate-600 mb-1">Mode of Appointment</label>
+      <div data-field-wrap="mode_of_appointment">
+        <label data-field-label="mode_of_appointment" class="block font-semibold text-slate-600 mb-1">Mode of Appointment</label>
         <select id="st-mode" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
           <option ${r.mode_of_appointment==='Open'?'selected':''}>Open</option>
           <option ${r.mode_of_appointment==='Disable'?'selected':''}>Disable</option>
           <option ${r.mode_of_appointment==='17-A Rule'?'selected':''}>17-A Rule</option>
         </select>
       </div>
-      <div class="sm:col-span-2 lg:col-span-3">
-        <label class="block font-semibold text-slate-600 mb-1">Present Home Address</label>
+      <div data-field-wrap="address" class="sm:col-span-2 lg:col-span-3">
+        <label data-field-label="address" class="block font-semibold text-slate-600 mb-1">Present Home Address</label>
         <input id="st-addr" value="${escapeHtml(r.address)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
+      ${renderDeoGlobalCustomFieldsHtml('staff', r.custom_fields, r.group)}
       <div class="sm:col-span-2 lg:col-span-3 pt-3 border-t border-slate-200">
         <div class="flex items-center justify-between mb-2">
           <span class="font-bold text-slate-700">Additional Custom Fields</span>
@@ -490,7 +520,8 @@ function openStaffModal(staffId) {
     </form>
   `);
 
-  let stfCustomFields = Object.entries(r.custom_fields || {}).map(([k, v]) => ({ k, v }));
+  const deoStaffCfKeys = new Set((getModuleFieldConfig('staff').custom || []).map(x => x.key));
+  let stfCustomFields = Object.entries(r.custom_fields || {}).filter(([k]) => !deoStaffCfKeys.has(k)).map(([k, v]) => ({ k, v }));
   function renderStfCF() {
     document.getElementById('st-cf-list').innerHTML = stfCustomFields.map((cf, i) => `
       <div class="flex gap-2">
@@ -546,7 +577,11 @@ function openStaffModal(staffId) {
     document.getElementById('wrap-gp-fund').classList.toggle('hidden', isContract || grp === 'STI');
   }
   syncGroupAndContract();
-  document.getElementById('st-group').addEventListener('change', syncGroupAndContract);
+  applyBuiltInFieldConfigToForm('staff', document.getElementById('staff-form'), document.getElementById('st-group').value);
+  document.getElementById('st-group').addEventListener('change', () => {
+    syncGroupAndContract();
+    applyBuiltInFieldConfigToForm('staff', document.getElementById('staff-form'), document.getElementById('st-group').value);
+  });
   document.getElementById('st-emp-type').addEventListener('change', syncGroupAndContract);
 
   function syncPromo() {
@@ -661,7 +696,7 @@ function openStaffModal(staffId) {
       portal_password: r.portal_password || '',
       portal_password_updated_at: r.portal_password_updated_at || '',
       assigned_classes: grp === 'Non-Teaching' ? [] : (Array.isArray(r.assigned_classes) ? r.assigned_classes : []),
-      custom_fields: Object.fromEntries(stfCustomFields.filter(x => x.k.trim()).map(x => [x.k.trim(), x.v]))
+      custom_fields: collectDeoGlobalCustomFields('staff', document.getElementById('staff-form'), Object.fromEntries(stfCustomFields.filter(x => x.k.trim()).map(x => [x.k.trim(), x.v])))
     };
 
     const schObj = getSchoolById(rec.school_id);
@@ -742,6 +777,7 @@ function openStaffModal(staffId) {
       saveSession();
       renderMyStaffProfile();
     } else {
+      refreshRoleSidebarVisibility();
       renderStaff();
     }
     lucide.createIcons();
