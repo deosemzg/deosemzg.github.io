@@ -14,6 +14,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -154,9 +155,20 @@
       <button data-nav="myprofile" class="hidden sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
         <i data-lucide="user-circle" class="w-4 h-4 shrink-0"></i><span>My Staff Profile</span>
       </button>
-      <button data-nav="students" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i><span>Students (Mock Exams)</span>
-      </button>
+      <div id="students-nav-group" class="space-y-0.5">
+        <button id="students-dropdown-toggle" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left text-slate-100">
+          <span class="flex items-center gap-3"><i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i><span>Students</span></span>
+          <i id="students-dropdown-chevron" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200 rotate-180"></i>
+        </button>
+        <div id="students-dropdown-menu" class="pl-4 space-y-0.5">
+          <button data-nav="registry" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="book-user" class="w-3.5 h-3.5 shrink-0"></i><span>Student Registry (SIS)</span>
+          </button>
+          <button data-nav="students" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="award" class="w-3.5 h-3.5 shrink-0"></i><span>Students (Mock Exams)</span>
+          </button>
+        </div>
+      </div>
       <button data-nav="stileave" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
         <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i><span>STI C-Leave</span>
       </button>
@@ -166,8 +178,12 @@
       <button data-nav="diary" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
         <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i><span>Dispatch / Diary Register</span>
       </button>
+      <button data-nav="datacollection" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
+        <span class="flex items-center gap-3 min-w-0"><i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i><span class="truncate">Data Collection</span></span>
+        <span id="dc-nav-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-emerald-950 font-mono shrink-0 shadow-sm">00</span>
+      </button>
       <button data-nav="reports" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="file-bar-chart" class="w-4 h-4 shrink-0"></i><span>Reports &amp; Custom Data</span>
+        <i data-lucide="file-bar-chart" class="w-4 h-4 shrink-0"></i><span>Reports</span>
       </button>
       <button data-nav="settings" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
         <i data-lucide="settings" class="w-4 h-4 shrink-0"></i><span>Settings</span>
@@ -239,16 +255,17 @@
 </div>
 
 
-<script src="./js/core.js?v=2.0"></script>
-<script src="./js/dashboard.js?v=2.0"></script>
-<script src="./js/schools.js?v=2.0"></script>
-<script src="./js/staff.js?v=2.0"></script>
-<script src="./js/vacancy.js?v=2.0"></script>
-<script src="./js/accounts.js?v=2.0"></script>
-<script src="./js/students.js?v=2.0"></script>
-<script src="./js/diary.js?v=2.0"></script>
-<script src="./js/notifications.js?v=2.0"></script>
-<script src="./js/reports.js?v=2.0"></script>
-<script src="./js/boot.js?v=2.0"></script>
+<script src="./js/core.js?v=2.1"></script>
+<script src="./js/dashboard.js?v=2.1"></script>
+<script src="./js/schools.js?v=2.1"></script>
+<script src="./js/staff.js?v=2.1"></script>
+<script src="./js/vacancy.js?v=2.1"></script>
+<script src="./js/accounts.js?v=2.1"></script>
+<script src="./js/students.js?v=2.1"></script>
+<script src="./js/registry.js?v=2.1"></script>
+<script src="./js/diary.js?v=2.1"></script>
+<script src="./js/notifications.js?v=2.1"></script>
+<script src="./js/reports.js?v=2.1"></script>
+<script src="./js/boot.js?v=2.1"></script>
 </body>
 </html>
