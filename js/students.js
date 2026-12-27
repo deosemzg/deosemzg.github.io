@@ -783,7 +783,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
         <td class="px-3 py-2.5 text-right whitespace-nowrap">
           <button data-stu-card="${st.id}" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold mr-1">Result Card</button>
           <button data-edit-stu="${st.id}" class="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 font-semibold mr-1">Edit / Marks</button>
-          <button data-del-stu="${st.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>
+          ${session.role !== 'staff' ? `<button data-del-stu="${st.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>` : ''}
         </td>
       </tr>
     `;
@@ -847,6 +847,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
             <button id="stu-import-btn" class="px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold flex items-center gap-1"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Import CSV/Excel</button>
             <button id="stu-tpl-csv" class="px-2.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold">CSV Template</button>
             <button id="stu-tpl-xlsx" class="px-2.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold">Excel Template</button>
+            <button id="stu-bulk-marks-btn" class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1" title="Fast spreadsheet-style marks entry for all students in this phase"><i data-lucide="table-2" class="w-3.5 h-3.5"></i> Bulk Marks Entry</button>
             <button id="stu-add-btn" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">+ Add Student / Marks</button>
           </div>
         </div>
@@ -865,7 +866,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
                 <th class="px-3 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody>${rowsHtml || `<tr><td colspan="${session.role==='deo'?9:8}" class="p-8 text-center text-xs text-slate-400">No 10th class mock exam records yet. Tap <strong>+ Add Student / Marks</strong> to start entering results.</td></tr>`}</tbody>
+            <tbody>${rowsHtml || `<tr><td colspan="${session.role==='deo'?9:8}" class="p-8 text-center text-xs text-slate-400">No ${studentActiveClass} class Mock ${studentActivePhase} records yet. Tap <strong>+ Add Student / Marks</strong> to start entering results.</td></tr>`}</tbody>
           </table>
         </div>
         <div class="px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
@@ -912,6 +913,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
     renderStudents(searchQuery, schoolFilter, sectionFilter, 1);
     toast(`Loaded ${getVisibleStudents().length} student record(s) from Supabase`);
   });
+  document.getElementById('stu-bulk-marks-btn')?.addEventListener('click', () => openBulkMarksEntryModal(schoolFilter, sectionFilter));
   document.getElementById('stu-add-btn').addEventListener('click', () => openStudentModal(null));
   document.getElementById('stu-all-cards-pdf').addEventListener('click', () => {
     if (!list.length) return toast('No students found to generate result cards', 'error');
@@ -925,7 +927,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
       'Student Name': st.student_name,
       'Father Name': st.father_name,
       'B-Form': st.b_form || '',
-      'Class': '10th',
+      'Class': st.class_name || studentActiveClass,
       'Section': st.section_name || '',
       'Group': st.study_group || st.elective_subject || 'Biology',
       'Subject Marks Detail': res.details.map(d => `${d.label}: ${d.isAbsent ? 'A' : (d.obt ?? '-')}/${d.max}`).join(' | '),
@@ -1199,10 +1201,18 @@ function openStudentModal(editId) {
       const schId = session.role === 'deo' ? document.getElementById('stu-school').value : session.school_id;
       const schObj = getSchoolById(schId);
       const rollVal = document.getElementById('stu-roll').value.trim();
-      const dup = state.students.find(x => x.school_id === schId && x.roll_no === rollVal && x.id !== st.id);
-      if (dup) return toast(`Roll No ${rollVal} already exists in this school. Edit that student instead.`, 'error');
+      const targetCls = st.class_name || studentActiveClass;
+      const targetPhase = st.exam_phase || studentActivePhase;
+      const dup = state.students.find(x =>
+        x.school_id === schId &&
+        String(x.class_name || '10th').trim() === String(targetCls).trim() &&
+        String(x.exam_phase || 'Phase I').trim() === String(targetPhase).trim() &&
+        String(x.roll_no || '').trim() === String(rollVal).trim() &&
+        x.id !== st.id
+      );
+      if (dup) return toast(`Roll No ${rollVal} already exists in ${targetCls} Class (${targetPhase}) of this school. Edit that student instead.`, 'error');
 
-      const subjects = getSubjectsForStudent({ study_group: curGroup, humanities_sub1: hum1, humanities_sub2: hum2 });
+      const subjects = getSubjectsForStudent({ class_name: targetCls, study_group: curGroup, humanities_sub1: hum1, humanities_sub2: hum2 });
       const marksObj = {};
       subjects.forEach(sub => {
         const absChk = document.getElementById(`stu-abs-${sub.key}`);
@@ -1382,3 +1392,207 @@ function exportStudentResultCardsPDF(studentList) {
   toast(`Downloaded Result Card PDF (${studentList.length} student${studentList.length > 1 ? 's' : ''})`);
 }
 
+
+
+// ============================================================================
+// FAST BULK MARKS ENTRY GRID (ALL PHASES — 9th & 10th, PHASE I & PHASE II)
+// ============================================================================
+function openBulkMarksEntryModal(initialSchoolFilter = 'All', initialSectionFilter = 'All') {
+  const allVis = getVisibleStudents().filter(s =>
+    String(s.class_name || '10th') === studentActiveClass &&
+    String(s.exam_phase || 'Phase I') === studentActivePhase &&
+    (initialSchoolFilter === 'All' || s.school_id === initialSchoolFilter)
+  );
+  if (allVis.length === 0) {
+    return toast(`No students enrolled in ${studentActiveClass} (${studentActivePhase}) yet. Import CSV/Excel or add students first.`, 'error');
+  }
+
+  const sections = [...new Set(allVis.map(s => (s.section_name || '').trim()).filter(Boolean))].sort();
+  const groups = [...new Set(allVis.map(s => s.study_group || s.elective_subject || 'Biology'))];
+  let selSec = initialSectionFilter && initialSectionFilter !== 'All' ? initialSectionFilter : 'All';
+  let selGrp = groups[0] || 'Biology';
+  const dirtyIds = new Set();
+  // Working copy of marks keyed by student id
+  const workingMarks = new Map();
+  allVis.forEach(s => workingMarks.set(s.id, { ...(s.marks || {}) }));
+
+  function drawBulkGrid() {
+    const rows = allVis.filter(s => {
+      if (selSec !== 'All' && (s.section_name || '').trim() !== selSec) return false;
+      if ((s.study_group || s.elective_subject || 'Biology') !== selGrp) return false;
+      return true;
+    }).sort((a, b) => String(a.roll_no).localeCompare(String(b.roll_no), undefined, { numeric: true }));
+
+    const sampleStu = rows[0] || { class_name: studentActiveClass, study_group: selGrp, humanities_sub1: '', humanities_sub2: '' };
+    const subjects = getSubjectsForStudent({
+      class_name: studentActiveClass,
+      study_group: selGrp,
+      humanities_sub1: sampleStu.humanities_sub1 || 'Education',
+      humanities_sub2: sampleStu.humanities_sub2 || 'Civics'
+    });
+
+    const headCols = subjects.map(sub =>
+      `<th class="px-2 py-2 text-center whitespace-nowrap">${escapeHtml(sub.short)}<div class="text-[9px] text-slate-400 font-normal">/${sub.max}</div></th>`
+    ).join('');
+
+    const bodyHtml = rows.map((st, idx) => {
+      const m = workingMarks.get(st.id) || {};
+      const stSubs = getSubjectsForStudent(st);
+      const res = calcStudentResult({ ...st, marks: m });
+      const inputsHtml = stSubs.map(sub => {
+        const val = m[sub.key];
+        const disp = (val === 'A' || val === 'a') ? 'A' : (val === null || val === undefined || val === '' ? '' : String(val));
+        return `<td class="px-1 py-1 text-center">
+          <input data-bm-stu="${st.id}" data-bm-key="${sub.key}" data-bm-max="${sub.max}"
+            value="${escapeHtml(disp)}" placeholder="-"
+            class="w-12 px-1 py-1 text-center border border-slate-300 rounded text-xs font-mono focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 outline-none ${disp==='A'?'bg-rose-50 text-rose-700 font-bold':''}" />
+        </td>`;
+      }).join('');
+      return `
+        <tr class="border-b border-slate-100 hover:bg-slate-50/80 text-xs" data-bm-row="${st.id}">
+          <td class="px-2 py-1.5 font-mono text-slate-400">${idx + 1}</td>
+          <td class="px-2 py-1.5 font-mono font-bold text-slate-800 whitespace-nowrap">${escapeHtml(st.roll_no)}</td>
+          <td class="px-2 py-1.5 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(st.student_name)}<div class="text-[10px] text-slate-400 font-normal">${escapeHtml(st.section_name || '')}</div></td>
+          ${inputsHtml}
+          <td class="px-2 py-1.5 text-center font-bold whitespace-nowrap" id="bm-tot-${st.id}">${res.obtained}/${res.totalMax}</td>
+          <td class="px-2 py-1.5 text-center font-semibold whitespace-nowrap" id="bm-st-${st.id}">
+            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${res.status==='Pass'?'bg-emerald-100 text-emerald-800':res.status==='Fail'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800'}">${res.status}</span>
+          </td>
+        </tr>`;
+    }).join('');
+
+    openModal(`Bulk Marks Entry — ${studentActiveClass} Class (${studentActivePhase})`, `
+      <div class="space-y-3 text-xs">
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <strong>Fast Grid Mode:</strong> Enter numeric marks (<strong>0–Max</strong>) or type <strong>A</strong> for Absent. Press <strong>Tab</strong> or <strong>Enter</strong> to jump across cells.
+          </div>
+          <span id="bm-dirty-badge" class="px-2.5 py-1 rounded-full bg-white border border-amber-300 font-bold text-amber-800">${dirtyIds.size} Student(s) Modified</span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="bm-grp-sel" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold bg-white">
+              ${groups.map(g => `<option value="${escapeHtml(g)}" ${selGrp===g?'selected':''}>Group: ${escapeHtml(g)}</option>`).join('')}
+            </select>
+            <select id="bm-sec-sel" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+              <option value="All" ${selSec==='All'?'selected':''}>All Sections</option>
+              ${sections.map(s => `<option value="${escapeHtml(s)}" ${selSec===s?'selected':''}>Section ${escapeHtml(s)}</option>`).join('')}
+            </select>
+            <span class="text-slate-500">Showing <strong>${rows.length}</strong> students</span>
+          </div>
+          <button id="bm-save-all" class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-sm">Save All Changed Marks</button>
+        </div>
+
+        <div class="overflow-x-auto max-h-[58vh] border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-100 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase sticky top-0 z-10">
+              <tr>
+                <th class="px-2 py-2">#</th>
+                <th class="px-2 py-2">Roll</th>
+                <th class="px-2 py-2">Student Name</th>
+                ${headCols}
+                <th class="px-2 py-2 text-center">Obt/Max</th>
+                <th class="px-2 py-2 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>${bodyHtml || '<tr><td colspan="15" class="p-6 text-center text-slate-400">No students match this Group &amp; Section filter.</td></tr>'}</tbody>
+          </table>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Close</button>
+          <button type="button" id="bm-save-all-bottom" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Save All Changed Marks</button>
+        </div>
+      </div>
+    `, 'max-w-6xl');
+
+    document.getElementById('bm-grp-sel').addEventListener('change', e => { selGrp = e.target.value; drawBulkGrid(); });
+    document.getElementById('bm-sec-sel').addEventListener('change', e => { selSec = e.target.value; drawBulkGrid(); });
+
+    const allInputs = Array.from(document.querySelectorAll('[data-bm-stu]'));
+    allInputs.forEach((inp, idx) => {
+      inp.addEventListener('input', e => {
+        const sid = inp.dataset.bmStu;
+        const key = inp.dataset.bmKey;
+        const max = Number(inp.dataset.bmMax || 100);
+        const raw = e.target.value.trim().toUpperCase();
+        const m = workingMarks.get(sid) || {};
+        if (raw === '') {
+          m[key] = null;
+          inp.classList.remove('bg-rose-50', 'text-rose-700', 'font-bold');
+        } else if (raw === 'A' || raw === 'AB' || raw === 'ABSENT') {
+          m[key] = 'A';
+          inp.value = 'A';
+          inp.classList.add('bg-rose-50', 'text-rose-700', 'font-bold');
+        } else {
+          const num = Number(raw);
+          if (isNaN(num) || num < 0) return;
+          const clamped = num > max ? max : Math.round(num);
+          if (num > max) inp.value = String(clamped);
+          m[key] = clamped;
+          inp.classList.remove('bg-rose-50', 'text-rose-700', 'font-bold');
+        }
+        workingMarks.set(sid, m);
+        dirtyIds.add(sid);
+        const badge = document.getElementById('bm-dirty-badge');
+        if (badge) badge.textContent = `${dirtyIds.size} Student(s) Modified`;
+
+        const orig = allVis.find(x => x.id === sid);
+        if (orig) {
+          const res = calcStudentResult({ ...orig, marks: m });
+          const totEl = document.getElementById(`bm-tot-${sid}`);
+          const stEl = document.getElementById(`bm-st-${sid}`);
+          if (totEl) totEl.textContent = `${res.obtained}/${res.totalMax}`;
+          if (stEl) stEl.innerHTML = `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${res.status==='Pass'?'bg-emerald-100 text-emerald-800':res.status==='Fail'?'bg-rose-100 text-rose-800':'bg-amber-100 text-amber-800'}">${res.status}</span>`;
+        }
+      });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const next = allInputs[idx + 1];
+          if (next) { next.focus(); next.select(); }
+        }
+      });
+    });
+
+    async function doBulkSave() {
+      if (dirtyIds.size === 0) return toast('No marks were modified.', 'info');
+      const b1 = document.getElementById('bm-save-all');
+      const b2 = document.getElementById('bm-save-all-bottom');
+      [b1, b2].forEach(b => { if (b) { b.disabled = true; b.textContent = 'Saving...'; } });
+
+      const batchPayloads = [];
+      for (const sid of dirtyIds) {
+        const st = state.students.find(x => x.id === sid);
+        if (!st) continue;
+        st.marks = { ...(workingMarks.get(sid) || {}) };
+        batchPayloads.push(buildStudentPayload(st));
+      }
+
+      let ok = true;
+      if (isLiveMode && sbClient && batchPayloads.length > 0) {
+        updateCloudSyncPill('saving');
+        const { error } = await sbClient.from('student_results').upsert(batchPayloads, { onConflict: 'school_id,class_name,exam_phase,roll_no' });
+        if (error) {
+          ok = false;
+          toast('Bulk save Supabase error: ' + error.message, 'error');
+        }
+        updateCloudSyncPill();
+      }
+      saveState();
+      if (ok) {
+        closeModal();
+        renderStudents('', initialSchoolFilter, selSec, 1);
+        toast(`Saved marks for ${batchPayloads.length} student(s) ✓`);
+      } else {
+        [b1, b2].forEach(b => { if (b) { b.disabled = false; b.textContent = 'Save All Changed Marks'; } });
+      }
+    }
+
+    document.getElementById('bm-save-all').addEventListener('click', doBulkSave);
+    document.getElementById('bm-save-all-bottom').addEventListener('click', doBulkSave);
+  }
+
+  drawBulkGrid();
+}

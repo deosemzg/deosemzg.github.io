@@ -75,7 +75,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.group==='STI'?'bg-amber-100 text-amber-800':r.group==='Teaching'?'bg-emerald-100 text-emerald-800':'bg-blue-100 text-blue-800'}">${escapeHtml(r.group)}</span></td>
       <td class="px-3 py-2.5">
         ${escapeHtml(r.designation)} <span class="text-slate-400">(BPS-${r.bps})</span>
-        ${Array.isArray(r.assigned_classes) && r.assigned_classes.length > 0
+        ${r.group !== 'Non-Teaching' && Array.isArray(r.assigned_classes) && r.assigned_classes.length > 0
           ? `<div class="mt-0.5 flex flex-wrap gap-1">${r.assigned_classes.map(a => `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">${escapeHtml(a.class_name)}${a.section_name ? ' (' + escapeHtml(a.section_name) + ')' : ''}</span>`).join('')}</div>`
           : ''}
       </td>
@@ -83,7 +83,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       <td class="px-3 py-2.5 font-mono">${escapeHtml(r.cnic)}<div class="text-[11px] text-slate-500">${escapeHtml(r.cell_no)}</div></td>
       <td class="px-3 py-2.5">${escapeHtml(formatDateDMY(calcRetirementDate(r.dob)))}<div class="text-[10px] text-slate-500">${escapeHtml(calcTotalAge(r.dob))}</div></td>
       <td class="px-3 py-2.5 text-right whitespace-nowrap">
-        <button data-assign-cls="${r.id}" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold mr-1" title="Assign Mock Exam Classes/Sections">Classes</button>
+        ${r.group !== 'Non-Teaching' ? `<button data-assign-cls="${r.id}" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold mr-1" title="Assign Classes/Sections">Classes</button>` : ''}
         <button data-view-staff="${r.id}" class="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold mr-1">View</button>
         <button data-edit-staff="${r.id}" class="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 font-semibold mr-1">Edit</button>
         <button data-del-staff="${r.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>
@@ -183,8 +183,9 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       const emis = String(r['EMIS Code'] || r.emis_code || '').trim();
       const sch = state.schools.find(s => s.emis_code === emis) || getVisibleSchools()[0];
       if (!sch) return;
-      const pno = String(r['ID (Personal No)'] || r['Personal No'] || r.personal_no || ('P-' + Date.now() + Math.floor(Math.random()*99)));
       const grp = r['Group (Teaching/Non-Teaching/STI)'] || r['Group'] || 'Teaching';
+      const rawCnic = formatCNICDash(String(r['CNIC'] || r['CNIC No. (With Dashes)'] || r.cnic || ''));
+      const pno = grp === 'STI' && rawCnic ? rawCnic : String(r['ID (Personal No)'] || r['Personal No'] || r.personal_no || rawCnic || ('P-' + Date.now() + Math.floor(Math.random()*99)));
       const rec = {
         id: crypto.randomUUID ? crypto.randomUUID() : ('stf-' + Date.now() + Math.random()),
         personal_no: pno, school_id: sch.id, markaz: r['Markaz'] || '',
@@ -299,8 +300,8 @@ function openStaffModal(staffId) {
   openModal(staffId ? `Edit Staff — ${r.name}` : 'Add New Staff Member', `
     <form id="staff-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
       <div>
-        <label class="block font-semibold text-slate-600 mb-1">ID (Personal No) *</label>
-        <input id="st-pno" required value="${escapeHtml(r.personal_no)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        <label class="block font-semibold text-slate-600 mb-1">ID (Personal No) <span id="st-pno-hint" class="text-[10px] font-normal text-amber-700"></span></label>
+        <input id="st-pno" value="${escapeHtml(r.personal_no)}" placeholder="Auto-uses CNIC for STIs" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div class="sm:col-span-2">
         <label class="block font-semibold text-slate-600 mb-1">School Name *</label>
@@ -331,8 +332,8 @@ function openStaffModal(staffId) {
         <input id="st-name" required value="${escapeHtml(r.name)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div>
-        <label class="block font-semibold text-slate-600 mb-1">Parentage *</label>
-        <input id="st-parent" required value="${escapeHtml(r.parentage)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        <label class="block font-semibold text-slate-600 mb-1">Parentage</label>
+        <input id="st-parent" value="${escapeHtml(r.parentage)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div>
         <label class="block font-semibold text-slate-600 mb-1">Gender</label>
@@ -371,8 +372,8 @@ function openStaffModal(staffId) {
         <input id="st-pqual-other" class="hidden mt-1 w-full px-3 py-1.5 border border-emerald-400 rounded-lg" placeholder="Enter prof. qual..." />
       </div>
       <div>
-        <label class="block font-semibold text-slate-600 mb-1">Date of Birth *</label>
-        <input id="st-dob" type="date" required value="${escapeHtml(r.dob)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        <label class="block font-semibold text-slate-600 mb-1">Date of Birth</label>
+        <input id="st-dob" type="date" value="${escapeHtml(r.dob)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div>
         <label class="block font-semibold text-slate-600 mb-1">Date of Retirement (Auto 60Y - 1D)</label>
@@ -457,8 +458,8 @@ function openStaffModal(staffId) {
         <select id="st-bank" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${bankOpts}</select>
       </div>
       <div>
-        <label class="block font-semibold text-slate-600 mb-1">IBAN (24 Digits Compulsory) *</label>
-        <input id="st-iban" required minlength="24" maxlength="24" value="${escapeHtml(r.iban)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" placeholder="PK36NBPA0000001122334455" />
+        <label class="block font-semibold text-slate-600 mb-1">IBAN (24 Digits — optional if adding later)</label>
+        <input id="st-iban" maxlength="24" value="${escapeHtml(r.iban)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" placeholder="PK36NBPA0000001122334455" />
       </div>
       <div>
         <label class="block font-semibold text-slate-600 mb-1">DDO Code (From School)</label>
@@ -524,11 +525,19 @@ function openStaffModal(staffId) {
   function syncGroupAndContract() {
     const grp = document.getElementById('st-group').value;
     const empSel = document.getElementById('st-emp-type');
+    const pnoInp = document.getElementById('st-pno');
+    const pnoHint = document.getElementById('st-pno-hint');
     if (grp === 'STI') {
       empSel.value = 'Contract';
       empSel.disabled = true;
+      const cnicVal = formatCNICDash(document.getElementById('st-cnic')?.value || '');
+      if (cnicVal && pnoInp) pnoInp.value = cnicVal;
+      if (pnoInp) pnoInp.readOnly = true;
+      if (pnoHint) pnoHint.textContent = '(Auto = CNIC for STIs)';
     } else {
       empSel.disabled = false;
+      if (pnoInp) pnoInp.readOnly = false;
+      if (pnoHint) pnoHint.textContent = '';
     }
     const isContract = empSel.value === 'Contract';
     document.getElementById('wrap-contract-start').classList.toggle('hidden', !isContract);
@@ -562,7 +571,12 @@ function openStaffModal(staffId) {
   ['st-cell', 'st-wa'].forEach(id => {
     document.getElementById(id).addEventListener('input', e => e.target.value = formatPhoneDash(e.target.value));
   });
-  document.getElementById('st-cnic').addEventListener('input', e => e.target.value = formatCNICDash(e.target.value));
+  document.getElementById('st-cnic').addEventListener('input', e => {
+    e.target.value = formatCNICDash(e.target.value);
+    if (document.getElementById('st-group')?.value === 'STI') {
+      document.getElementById('st-pno').value = e.target.value;
+    }
+  });
 
   [['st-desig','st-desig-other'], ['st-posted','st-posted-other'], ['st-aqual','st-aqual-other'], ['st-subj','st-subj-other'], ['st-pqual','st-pqual-other']].forEach(([selId, inpId]) => {
     document.getElementById(selId).addEventListener('change', e => {
@@ -580,17 +594,33 @@ function openStaffModal(staffId) {
     return v;
   }
 
-  document.getElementById('staff-form').addEventListener('submit', e => {
+  document.getElementById('staff-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const iban = document.getElementById('st-iban').value.trim().toUpperCase();
-    if (iban.length !== 24) return toast('IBAN must be exactly 24 characters', 'error');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const ibanRaw = document.getElementById('st-iban').value.trim().toUpperCase().replace(/\s+/g, '');
+    if (ibanRaw && ibanRaw.length !== 24) {
+      return toast('IBAN must be 24 characters (or leave blank to add later)', 'error');
+    }
 
     const grp = document.getElementById('st-group').value;
     const empType = grp === 'STI' ? 'Contract' : document.getElementById('st-emp-type').value;
+    const cnicFormatted = formatCNICDash(document.getElementById('st-cnic').value.trim());
+    const cnicDigits = normalizeCnic(cnicFormatted);
+    if (cnicDigits.length !== 13) {
+      return toast('Please enter a valid 13-digit CNIC (e.g. 32303-1234567-1)', 'error');
+    }
+
+    // For STIs, CNIC is automatically their Personal No
+    let pno = document.getElementById('st-pno').value.trim();
+    if (grp === 'STI') {
+      pno = cnicFormatted;
+    } else if (!pno) {
+      pno = 'P-' + cnicDigits;
+    }
 
     const rec = {
-      id: staffId || (crypto.randomUUID ? crypto.randomUUID() : ('stf-' + Date.now())),
-      personal_no: document.getElementById('st-pno').value.trim(),
+      id: staffId || makeUUID(),
+      personal_no: pno,
       school_id: document.getElementById('st-school').value,
       markaz: document.getElementById('st-markaz').value.trim(),
       district: document.getElementById('st-dist').value,
@@ -601,61 +631,108 @@ function openStaffModal(staffId) {
       gender: document.getElementById('st-gender').value,
       designation: resolveCustom('st-desig', 'st-desig-other', state.customLookups.designations) || 'PST',
       posted_as: resolveCustom('st-posted', 'st-posted-other', state.customLookups.designations) || 'PST',
-      bps: Number(document.getElementById('st-bps').value),
+      bps: Math.min(22, Math.max(1, Number(document.getElementById('st-bps').value) || 14)),
       academic_qual: resolveCustom('st-aqual', 'st-aqual-other', state.customLookups.academic_quals) || 'BA',
       subject: resolveCustom('st-subj', 'st-subj-other', state.customLookups.subjects) || 'General',
       prof_qual: resolveCustom('st-pqual', 'st-pqual-other', state.customLookups.prof_quals) || 'None',
-      dob: document.getElementById('st-dob').value,
-      govt_entry_date: document.getElementById('st-govt-date').value,
-      first_sed_as: document.getElementById('st-first-sed').value,
+      dob: document.getElementById('st-dob').value || '',
+      govt_entry_date: document.getElementById('st-govt-date').value || '',
+      first_sed_as: document.getElementById('st-first-sed').value || '',
       employment_type: empType,
-      contract_start: empType === 'Contract' ? document.getElementById('st-cstart').value : '',
-      contract_end: empType === 'Contract' ? document.getElementById('st-cend').value : '',
-      regular_date: empType === 'Regular' ? document.getElementById('st-reg-date').value : '',
-      present_school_date: document.getElementById('st-pres-date').value,
-      channel: document.getElementById('st-channel').value,
-      promo_date: document.getElementById('st-channel').value === 'Promotee' ? document.getElementById('st-promo-date').value : '',
-      promo_school: document.getElementById('st-channel').value === 'Promotee' ? document.getElementById('st-promo-school').value : '',
-      current_post_date: document.getElementById('st-curr-date').value,
+      contract_start: empType === 'Contract' ? (document.getElementById('st-cstart').value || '') : '',
+      contract_end: empType === 'Contract' ? (document.getElementById('st-cend').value || '') : '',
+      regular_date: empType === 'Regular' ? (document.getElementById('st-reg-date').value || '') : '',
+      present_school_date: document.getElementById('st-pres-date').value || '',
+      channel: document.getElementById('st-channel').value || 'Selectee',
+      promo_date: document.getElementById('st-channel').value === 'Promotee' ? (document.getElementById('st-promo-date').value || '') : '',
+      promo_school: document.getElementById('st-channel').value === 'Promotee' ? (document.getElementById('st-promo-school').value || '') : '',
+      current_post_date: document.getElementById('st-curr-date').value || '',
       cell_no: document.getElementById('st-cell').value.trim(),
       whatsapp_no: document.getElementById('st-wa').value.trim(),
-      cnic: document.getElementById('st-cnic').value.trim(),
+      cnic: cnicFormatted,
       email: document.getElementById('st-email').value.trim(),
-      gp_fund_no: empType === 'Contract' ? '' : document.getElementById('st-gp').value.trim(),
+      gp_fund_no: (empType === 'Contract' || grp === 'STI') ? '' : document.getElementById('st-gp').value.trim(),
       bank_name: document.getElementById('st-bank').value,
-      iban: iban,
+      iban: ibanRaw,
       ddo_code: document.getElementById('st-ddo').value,
       address: document.getElementById('st-addr').value.trim(),
-      mode_of_appointment: document.getElementById('st-mode').value,
+      mode_of_appointment: document.getElementById('st-mode').value || 'Open',
       portal_password: r.portal_password || '',
       portal_password_updated_at: r.portal_password_updated_at || '',
-      assigned_classes: Array.isArray(r.assigned_classes) ? r.assigned_classes : [],
+      assigned_classes: grp === 'Non-Teaching' ? [] : (Array.isArray(r.assigned_classes) ? r.assigned_classes : []),
       custom_fields: Object.fromEntries(stfCustomFields.filter(x => x.k.trim()).map(x => [x.k.trim(), x.v]))
     };
 
+    const schObj = getSchoolById(rec.school_id);
+    rec.emis_code = schObj?.emis_code || r.emis_code || '';
+
+    const dbPayload = {
+      id: rec.id,
+      personal_no: rec.personal_no,
+      school_id: rec.school_id,
+      emis_code: rec.emis_code,
+      markaz: rec.markaz || '',
+      district: rec.district || 'Muzaffargarh',
+      tehsil: rec.tehsil || 'Muzaffargarh',
+      staff_group: rec.group,
+      full_name: rec.name,
+      parentage: rec.parentage || '-',
+      gender: rec.gender || 'Male',
+      designation: rec.designation || 'PST',
+      posted_as: rec.posted_as || rec.designation || 'PST',
+      bps: rec.bps,
+      academic_qualification: rec.academic_qual || 'BA',
+      subject: rec.subject || '',
+      professional_qualification: rec.prof_qual || 'None',
+      date_of_birth: rec.dob || null,
+      date_of_entry_govt_service: rec.govt_entry_date || null,
+      first_joining_sed_as: rec.first_sed_as || '',
+      employment_type: rec.employment_type,
+      contract_start_date: rec.contract_start || null,
+      contract_end_date: rec.contract_end || null,
+      date_of_regular: rec.regular_date || null,
+      date_of_joining_present_school: rec.present_school_date || null,
+      appointment_channel: rec.channel || 'Selectee',
+      promotion_actualization_date: rec.promo_date || null,
+      promoted_school_name: rec.promo_school || null,
+      current_post_joining_date: rec.current_post_date || null,
+      cell_no: rec.cell_no || '',
+      whatsapp_no: rec.whatsapp_no || '',
+      cnic_no: rec.cnic,
+      email_address: rec.email || '',
+      gp_fund_no: rec.gp_fund_no || null,
+      salary_account_branch: rec.bank_name || '',
+      iban: rec.iban || null,
+      ddo_code: rec.ddo_code || '',
+      present_home_address: rec.address || '',
+      mode_of_appointment: rec.mode_of_appointment || 'Open',
+      assigned_classes: rec.assigned_classes,
+      custom_fields: rec.custom_fields
+    };
+
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Saving...'; }
+    let ok = true;
+    if (isLiveMode) {
+      ok = await sbWrite('staff', dbPayload);
+      // Fallback without custom_fields if Section 15 SQL hasn't been run yet
+      if (!ok && sbClient) {
+        const fallbackPayload = { ...dbPayload };
+        delete fallbackPayload.custom_fields;
+        if (!fallbackPayload.date_of_birth) fallbackPayload.date_of_birth = '1990-01-01';
+        ok = await sbWrite('staff', fallbackPayload);
+      }
+    }
+    if (!ok) {
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Save Staff Member'; }
+      return toast('Could not save staff to database — check the error message above and try again.', 'error');
+    }
+
     if (staffId) {
       const idx = state.staff.findIndex(x => x.id === staffId);
-      state.staff[idx] = rec;
+      if (idx >= 0) state.staff[idx] = rec; else state.staff.push(rec);
     } else {
       state.staff.push(rec);
     }
-    const schObj = getSchoolById(rec.school_id);
-    sbWrite('staff', {
-      id: rec.id, personal_no: rec.personal_no, school_id: rec.school_id, emis_code: schObj?.emis_code || '',
-      markaz: rec.markaz, district: rec.district, tehsil: rec.tehsil, staff_group: rec.group,
-      full_name: rec.name, parentage: rec.parentage, gender: rec.gender, designation: rec.designation,
-      posted_as: rec.posted_as, bps: rec.bps, academic_qualification: rec.academic_qual, subject: rec.subject,
-      professional_qualification: rec.prof_qual, date_of_birth: rec.dob,
-      date_of_entry_govt_service: rec.govt_entry_date || null, first_joining_sed_as: rec.first_sed_as,
-      employment_type: rec.employment_type, contract_start_date: rec.contract_start || null,
-      contract_end_date: rec.contract_end || null, date_of_regular: rec.regular_date || null,
-      date_of_joining_present_school: rec.present_school_date || null, appointment_channel: rec.channel,
-      promotion_actualization_date: rec.promo_date || null, promoted_school_name: rec.promo_school || null,
-      current_post_joining_date: rec.current_post_date || null, cell_no: rec.cell_no, whatsapp_no: rec.whatsapp_no,
-      cnic_no: rec.cnic, email_address: rec.email, gp_fund_no: rec.gp_fund_no || null,
-      salary_account_branch: rec.bank_name, iban: rec.iban, ddo_code: rec.ddo_code,
-      present_home_address: rec.address, mode_of_appointment: rec.mode_of_appointment
-    });
     saveState();
     closeModal();
     if (session?.role === 'staff') {
@@ -667,7 +744,7 @@ function openStaffModal(staffId) {
       renderStaff();
     }
     lucide.createIcons();
-    toast('Staff record saved');
+    toast('Staff record saved ✓');
   });
 }
 
@@ -676,7 +753,12 @@ function openStaffModal(staffId) {
 // ============================================================================
 // STAFF PORTAL PASSWORDS DIRECTORY (VISIBLE TO DEO & SCHOOL HEAD)
 // ============================================================================
-function renderStaffPasswordsTab(searchQuery = '', groupFilter = 'All') {
+let staffPassPage = 1;
+const STAFF_PASS_PAGE_SIZE = 50;
+let staffPassSearchTimer = null;
+
+function renderStaffPasswordsTab(searchQuery = '', groupFilter = 'All', page = 1) {
+  staffPassPage = page;
   const all = getVisibleStaff();
   const q = (searchQuery || '').toLowerCase();
   const schoolMap = new Map(state.schools.map(s => [s.id, s]));
@@ -688,12 +770,17 @@ function renderStaffPasswordsTab(searchQuery = '', groupFilter = 'All') {
   });
   const passSetCount = all.filter(x => x.portal_password && String(x.portal_password).trim()).length;
 
-  const rowsHtml = list.map((r, i) => {
+  const totalPages = Math.max(1, Math.ceil(list.length / STAFF_PASS_PAGE_SIZE));
+  if (staffPassPage > totalPages) staffPassPage = totalPages;
+  const startIdx = (staffPassPage - 1) * STAFF_PASS_PAGE_SIZE;
+  const pageItems = list.slice(startIdx, startIdx + STAFF_PASS_PAGE_SIZE);
+
+  const rowsHtml = pageItems.map((r, i) => {
     const sch = schoolMap.get(r.school_id);
     const hasPass = !!(r.portal_password && String(r.portal_password).trim());
     return `
       <tr class="hover:bg-slate-50 border-b border-slate-100 text-xs">
-        <td class="px-3 py-2 text-slate-400 font-mono">${i + 1}</td>
+        <td class="px-3 py-2 text-slate-400 font-mono">${startIdx + i + 1}</td>
         <td class="px-3 py-2 font-mono font-bold text-slate-800">${escapeHtml(formatCNICDash(r.cnic || '')) || '<span class="text-rose-600">No CNIC</span>'}</td>
         <td class="px-3 py-2 font-semibold text-slate-900">${escapeHtml(r.name)}<div class="text-[10px] text-slate-500">${escapeHtml(r.designation || '')}</div></td>
         <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.group==='STI'?'bg-amber-100 text-amber-800':r.group==='Teaching'?'bg-emerald-100 text-emerald-800':'bg-blue-100 text-blue-800'}">${escapeHtml(r.group)}</span></td>
@@ -750,14 +837,32 @@ function renderStaffPasswordsTab(searchQuery = '', groupFilter = 'All') {
             <tbody>${rowsHtml || '<tr><td colspan="8" class="p-6 text-center text-xs text-slate-400">No staff records found.</td></tr>'}</tbody>
           </table>
         </div>
+        <div class="px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <span>Showing <strong>${list.length ? startIdx + 1 : 0}–${Math.min(startIdx + STAFF_PASS_PAGE_SIZE, list.length)}</strong> of <strong>${list.length}</strong> staff records (50/page)</span>
+          <div class="flex items-center gap-2">
+            <button id="stf-pass-prev" ${staffPassPage<=1?'disabled':''} class="px-3 py-1 rounded-lg border border-slate-300 disabled:opacity-40 hover:bg-slate-100 font-semibold">Previous</button>
+            <span>Page <strong>${staffPassPage}</strong> of <strong>${totalPages}</strong></span>
+            <button id="stf-pass-next" ${staffPassPage>=totalPages?'disabled':''} class="px-3 py-1 rounded-lg border border-slate-300 disabled:opacity-40 hover:bg-slate-100 font-semibold">Next</button>
+          </div>
+        </div>
       </div>
     </div>
   `;
 
   document.getElementById('stf-tab-dir').addEventListener('click', () => { staffActiveTab = 'directory'; renderStaff(searchQuery, groupFilter, 1); lucide.createIcons(); });
-  document.getElementById('stf-tab-pass').addEventListener('click', () => { staffActiveTab = 'passwords'; renderStaff(searchQuery, groupFilter, 1); lucide.createIcons(); });
-  document.getElementById('stf-pass-search').addEventListener('input', e => renderStaffPasswordsTab(e.target.value, document.getElementById('stf-pass-grp').value));
-  document.getElementById('stf-pass-grp').addEventListener('change', e => renderStaffPasswordsTab(document.getElementById('stf-pass-search').value, e.target.value));
+  document.getElementById('stf-tab-pass').addEventListener('click', () => { staffActiveTab = 'passwords'; renderStaffPasswordsTab(searchQuery, groupFilter, 1); lucide.createIcons(); });
+  document.getElementById('stf-pass-search').addEventListener('input', e => {
+    const val = e.target.value, pos = e.target.selectionStart;
+    clearTimeout(staffPassSearchTimer);
+    staffPassSearchTimer = setTimeout(() => {
+      renderStaffPasswordsTab(val, document.getElementById('stf-pass-grp').value, 1);
+      const inp = document.getElementById('stf-pass-search');
+      if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+    }, 180);
+  });
+  document.getElementById('stf-pass-grp').addEventListener('change', e => renderStaffPasswordsTab(document.getElementById('stf-pass-search').value, e.target.value, 1));
+  document.getElementById('stf-pass-prev').addEventListener('click', () => renderStaffPasswordsTab(searchQuery, groupFilter, staffPassPage - 1));
+  document.getElementById('stf-pass-next').addEventListener('click', () => renderStaffPasswordsTab(searchQuery, groupFilter, staffPassPage + 1));
 
   document.getElementById('stf-pass-excel').addEventListener('click', () => {
     exportToExcel('Staff_Portal_Passwords_DEA_MZG.xlsx', list.map((r, i) => ({
@@ -853,8 +958,21 @@ function openAssignClassesModal(staffId) {
           <div>
             <label class="block font-semibold text-slate-600 mb-1">Class</label>
             <select id="ac-cls" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-              <option value="9th">9th Class</option>
+              <option value="ECE">ECE</option>
+              <option value="Nursery">Nursery</option>
+              <option value="1">Class 1</option>
+              <option value="2">Class 2</option>
+              <option value="3">Class 3</option>
+              <option value="4">Class 4</option>
+              <option value="5">Class 5</option>
+              <option value="6">Class 6</option>
+              <option value="7">Class 7</option>
+              <option value="8">Class 8</option>
+              <option value="9th" selected>9th Class</option>
               <option value="10th">10th Class</option>
+              <option value="11th">11th Class</option>
+              <option value="12th">12th Class</option>
+              <option value="All">All Classes</option>
             </select>
           </div>
           <div>
@@ -1050,6 +1168,7 @@ function renderStiLeaves(statusFilter = 'All') {
             <span class="text-[11px] text-slate-500 hidden sm:inline">STI C-Leave only (Regular staff use HRMIS).</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="sti-reload-btn" class="px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold">↻ Refresh</button>
             ${(isStaff || isHead) ? `<button id="sti-apply-btn" class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">${isStaff ? '+ Apply for C-Leave' : '+ Log STI C-Leave'}</button>` : ''}
             <button id="sti-exp-excel" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Excel</button>
             <button id="sti-exp-pdf" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">PDF</button>
@@ -1078,6 +1197,14 @@ function renderStiLeaves(statusFilter = 'All') {
   `;
 
   document.getElementById('sti-lv-filter').addEventListener('change', e => renderStiLeaves(e.target.value));
+  document.getElementById('sti-reload-btn')?.addEventListener('click', async () => {
+    if (!initSupabase()) return toast('Not connected to Supabase', 'error');
+    isLiveMode = true;
+    await syncFromSupabase();
+    renderStiLeaves(statusFilter);
+    lucide.createIcons();
+    toast(`Refreshed STI C-Leave records (${getVisibleStiLeaves().length})`);
+  });
   document.getElementById('sti-apply-btn')?.addEventListener('click', () => openStiLeaveModal(allStis, me));
   document.getElementById('sti-exp-excel').addEventListener('click', () => {
     exportToExcel('STI_C_Leaves_DEA_MZG.xlsx', filtered.map((l, i) => ({
@@ -1184,12 +1311,18 @@ function openStiLeaveModal(schoolStis, me) {
       applied_by: isStaff ? 'STI' : 'Head',
       created_at: new Date().toISOString()
     };
+    let ok = true;
+    if (isLiveMode) {
+      ok = await sbWrite('sti_leaves', rec);
+    }
+    if (!ok) {
+      return toast('Failed to submit C-Leave to Supabase — please run Section 15 SQL and try again.', 'error');
+    }
     state.stiLeaves.unshift(rec);
     saveState();
-    await sbWrite('sti_leaves', rec);
     closeModal();
     renderStiLeaves();
     lucide.createIcons();
-    toast(isStaff ? 'C-Leave application submitted to School Head!' : 'STI C-Leave recorded!');
+    toast(isStaff ? 'C-Leave application submitted to School Head ✓' : 'STI C-Leave recorded ✓');
   });
 }

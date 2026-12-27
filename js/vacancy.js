@@ -212,18 +212,38 @@ const VACANCY_COLS = [
 ];
 
 let vacancyPage = 1;
+const NON_TEACHING_POST_RE = /(clerk|superintendent|assistant|lab\s*attendant|lab\s*asst|laboratory|naib\s*qasid|qasid|peon|chowkidar|watchman|sweeper|sanitary|mali|gardener|driver|security|guard|librarian|accountant|stenographer|data\s*entry|computer\s*operator|store\s*keeper|daftari|class\s*iv|class-iv|bulawi|water\s*carrier|cook|cleaner|gate\s*keeper|khakrob|non[\s-]*teaching)/i;
+
+function getVacancyCategory(v) {
+  if (v && (v.staff_category === 'Teaching' || v.staff_category === 'Non-Teaching')) return v.staff_category;
+  return NON_TEACHING_POST_RE.test(String(v?.post_name || '')) ? 'Non-Teaching' : 'Teaching';
+}
+
+function sortVacanciesTopBpsFirst(arr) {
+  return arr.slice().sort((a, b) => {
+    const bpsDiff = Number(b.bps || 0) - Number(a.bps || 0);
+    if (bpsDiff !== 0) return bpsDiff;
+    return String(a.post_name || '').localeCompare(String(b.post_name || ''));
+  });
+}
+
+let vacancyCatFilter = 'All';
+
 const VACANCY_PAGE_SIZE = 50;
 let vacancySearchTimer = null;
 
-function renderVacancies(searchQuery = '', page = 1) {
+function renderVacancies(searchQuery = '', page = 1, catFilter = vacancyCatFilter) {
   vacancyPage = page;
+  vacancyCatFilter = catFilter || 'All';
   const q = searchQuery.toLowerCase();
   const schoolMap = new Map(state.schools.map(s => [s.id, s.school_name]));
-  const list = getVisibleVacancies().filter(v => {
+  const rawList = getVisibleVacancies().filter(v => {
+    if (vacancyCatFilter !== 'All' && getVacancyCategory(v) !== vacancyCatFilter) return false;
     if (!q) return true;
     const sch = schoolMap.get(v.school_id) || '';
-    return (v.post_name || '').toLowerCase().includes(q) || sch.toLowerCase().includes(q);
+    return (v.post_name || '').toLowerCase().includes(q) || sch.toLowerCase().includes(q) || getVacancyCategory(v).toLowerCase().includes(q);
   });
+  const list = sortVacanciesTopBpsFirst(rawList);
 
   const totSanc = list.reduce((s, v) => s + Number(v.sanctioned || 0), 0);
   const totWork = list.reduce((s, v) => s + Number(v.working || 0), 0);
@@ -240,7 +260,7 @@ function renderVacancies(searchQuery = '', page = 1) {
       <tr class="hover:bg-slate-50 border-b border-slate-100 text-xs">
         <td class="px-3 py-2.5 font-mono text-slate-500">${startIdx + i + 1}</td>
         <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(schoolMap.get(v.school_id) || '')}</td>
-        <td class="px-3 py-2.5 font-medium">${escapeHtml(v.post_name)}</td>
+        <td class="px-3 py-2.5 font-medium">${escapeHtml(v.post_name)} <span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${getVacancyCategory(v)==='Teaching'?'bg-emerald-50 text-emerald-700':'bg-blue-50 text-blue-700'}">${getVacancyCategory(v)}</span></td>
         <td class="px-3 py-2.5 font-mono">BPS-${String(v.bps || 14).padStart(2, '0')}</td>
         <td class="px-3 py-2.5 text-center font-bold">${v.sanctioned}</td>
         <td class="px-3 py-2.5 text-center font-bold text-emerald-700">${v.working}</td>
@@ -256,7 +276,14 @@ function renderVacancies(searchQuery = '', page = 1) {
   document.getElementById('main-content').innerHTML = `
     <div class="glass-surface rounded-xl shadow-sm overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <input id="vac-search" value="${escapeHtml(searchQuery)}" placeholder="Search Post or School for Totals..." class="w-full max-w-xs px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-600" />
+        <div class="flex flex-wrap items-center gap-2 flex-1">
+          <input id="vac-search" value="${escapeHtml(searchQuery)}" placeholder="Search Post or School for Totals..." class="w-full max-w-xs px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-600" />
+          <select id="vac-cat-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-semibold">
+            <option value="All" ${vacancyCatFilter==='All'?'selected':''}>All Posts (Teaching + Non-Teaching)</option>
+            <option value="Teaching" ${vacancyCatFilter==='Teaching'?'selected':''}>Teaching Staff Only</option>
+            <option value="Non-Teaching" ${vacancyCatFilter==='Non-Teaching'?'selected':''}>Non-Teaching Staff Only</option>
+          </select>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="vac-template-btn" class="px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold">Excel Template</button>
           <button id="vac-import-btn" class="px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold">Import Excel</button>
@@ -334,7 +361,7 @@ function renderVacancies(searchQuery = '', page = 1) {
         working: Number(r['Working'] || r.working || 0)
       };
       state.vacancies.push(rec);
-      batch.push({ id: rec.id, school_id: rec.school_id, emis_code: sch.emis_code, sanctioned_post_name: rec.post_name, bps: rec.bps, sanctioned_count: rec.sanctioned, working_count: rec.working });
+      batch.push({ id: rec.id, school_id: rec.school_id, emis_code: sch.emis_code, sanctioned_post_name: rec.post_name, bps: rec.bps, staff_category: rec.staff_category, sanctioned_count: rec.sanctioned, working_count: rec.working });
       added++;
     });
     if (isLiveMode && sbClient && batch.length) {
@@ -347,8 +374,42 @@ function renderVacancies(searchQuery = '', page = 1) {
     renderVacancies();
     toast(`Imported ${added} vacancy row(s)`);
   }));
-  document.getElementById('vac-exp-excel').addEventListener('click', () => exportToExcel('Vacancy_Position', list.map(v => Object.fromEntries(VACANCY_COLS.map(c => [c.label, c.get(v)])))));
-  document.getElementById('vac-exp-pdf').addEventListener('click', () => exportToPDF('Vacancy Position Summary', VACANCY_COLS.map(c => c.label), list.map(v => VACANCY_COLS.map(c => String(c.get(v)))), 'Vacancy_Position'));
+  document.getElementById('vac-cat-filter').addEventListener('change', e => renderVacancies(document.getElementById('vac-search').value, 1, e.target.value));
+  document.getElementById('vac-exp-excel').addEventListener('click', () => {
+    const sorted = sortVacanciesTopBpsFirst(list);
+    const catTag = vacancyCatFilter === 'All' ? 'All' : vacancyCatFilter.replace('-', '_');
+    const rows = sorted.map((v, i) => ({
+      'Sr. No': i + 1,
+      'School Name': schoolMap.get(v.school_id) || '',
+      'Category': getVacancyCategory(v),
+      'Sanctioned Post Name': v.post_name,
+      'BPS': `BPS-${String(v.bps || 14).padStart(2, '0')}`,
+      'Sanctioned': Number(v.sanctioned || 0),
+      'Working': Number(v.working || 0),
+      'Vacant': Number(v.sanctioned || 0) - Number(v.working || 0)
+    }));
+    rows.push({ 'Sr. No': '', 'School Name': 'TOTAL', 'Category': '', 'Sanctioned Post Name': `${sorted.length} Posts`, 'BPS': '', 'Sanctioned': totSanc, 'Working': totWork, 'Vacant': totVac });
+    exportToExcel(`Vacancy_Position_${catTag}`, rows);
+  });
+  document.getElementById('vac-exp-pdf').addEventListener('click', () => {
+    const sorted = sortVacanciesTopBpsFirst(list);
+    const catLabel = vacancyCatFilter === 'All' ? 'Teaching & Non-Teaching' : `${vacancyCatFilter} Staff`;
+    const catTag = vacancyCatFilter === 'All' ? 'All' : vacancyCatFilter.replace('-', '_');
+    const isSingleSchool = session?.role === 'school';
+    const headers = isSingleSchool
+      ? ['Sr.', 'Sanctioned Post Name', 'Category', 'BPS', 'Sanctioned', 'Working', 'Vacant']
+      : ['Sr.', 'School Name', 'Sanctioned Post Name', 'Category', 'BPS', 'Sanctioned', 'Working', 'Vacant'];
+    const body = sorted.map((v, i) => {
+      const vac = Number(v.sanctioned || 0) - Number(v.working || 0);
+      return isSingleSchool
+        ? [i + 1, v.post_name, getVacancyCategory(v), `BPS-${String(v.bps || 14).padStart(2, '0')}`, v.sanctioned, v.working, vac]
+        : [i + 1, schoolMap.get(v.school_id) || '', v.post_name, getVacancyCategory(v), `BPS-${String(v.bps || 14).padStart(2, '0')}`, v.sanctioned, v.working, vac];
+    });
+    body.push(isSingleSchool
+      ? ['', 'TOTAL', '', '', totSanc, totWork, totVac]
+      : ['', 'TOTAL', `${sorted.length} Posts`, '', '', totSanc, totWork, totVac]);
+    exportToPDF(`Vacancy Position (${catLabel} — Top BPS First)`, headers, body, `Vacancy_Position_${catTag}`);
+  });
   document.getElementById('vac-custom-exp').addEventListener('click', () => openCustomExportModal('Vacancy Position', VACANCY_COLS, () => list, 'Vacancy_Custom'));
   document.querySelectorAll('[data-edit-vac]').forEach(b => b.addEventListener('click', () => openVacancyModal(b.dataset.editVac)));
   document.querySelectorAll('[data-del-vac]').forEach(b => b.addEventListener('click', () => {
@@ -385,6 +446,13 @@ function openVacancyModal(vacId) {
           <select id="vf-bps" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${bpsOpts}</select>
         </div>
       </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Staff Category</label>
+        <select id="vf-cat" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          <option value="Teaching" ${getVacancyCategory(v)==='Teaching'?'selected':''}>Teaching</option>
+          <option value="Non-Teaching" ${getVacancyCategory(v)==='Non-Teaching'?'selected':''}>Non-Teaching</option>
+        </select>
+      </div>
       <div class="grid grid-cols-3 gap-3">
         <div>
           <label class="block font-semibold text-slate-600 mb-1">Sanctioned Count</label>
@@ -409,6 +477,7 @@ function openVacancyModal(vacId) {
     document.getElementById('vf-vac').value = Number(document.getElementById('vf-sanc').value || 0) - Number(document.getElementById('vf-work').value || 0);
   }
   syncVac();
+  document.getElementById('vf-post').addEventListener('change', e => { document.getElementById('vf-cat').value = getVacancyCategory({ post_name: e.target.value }); });
   document.getElementById('vf-sanc').addEventListener('input', syncVac);
   document.getElementById('vf-work').addEventListener('input', syncVac);
 
@@ -419,6 +488,7 @@ function openVacancyModal(vacId) {
       school_id: document.getElementById('vf-school').value,
       post_name: document.getElementById('vf-post').value,
       bps: Number(document.getElementById('vf-bps').value || 14),
+      staff_category: document.getElementById('vf-cat').value || 'Teaching',
       sanctioned: Number(document.getElementById('vf-sanc').value || 0),
       working: Number(document.getElementById('vf-work').value || 0)
     };
@@ -431,7 +501,7 @@ function openVacancyModal(vacId) {
     const schObj = getSchoolById(rec.school_id);
     sbWrite('vacancy_positions', {
       id: rec.id, school_id: rec.school_id, emis_code: schObj?.emis_code || '',
-      sanctioned_post_name: rec.post_name, bps: rec.bps, sanctioned_count: rec.sanctioned, working_count: rec.working
+      sanctioned_post_name: rec.post_name, bps: rec.bps, staff_category: rec.staff_category, sanctioned_count: rec.sanctioned, working_count: rec.working
     });
     saveState();
     closeModal();

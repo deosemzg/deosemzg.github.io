@@ -8,49 +8,74 @@ function getTargetSchoolsForModule(cm) {
   return state.schools.filter(s => tSet.has(s.id) || tSet.has(s.emis_code));
 }
 
-function renderReports() {
-  const visibleModules = session.role === 'deo'
+function renderDataCollection(searchQuery = '') {
+  const isDeo = session.role === 'deo';
+  const visibleModules = isDeo
     ? state.customModules
     : state.customModules.filter(cm => {
         const targets = Array.isArray(cm.target_schools) ? cm.target_schools : [];
         return targets.length === 0 || targets.includes(session.school_id) || targets.includes(session.emis_code);
       });
 
-  const modsHtml = visibleModules.map(cm => {
+  const q = (searchQuery || '').toLowerCase();
+  const filtered = visibleModules.filter(cm =>
+    !q || (cm.title || '').toLowerCase().includes(q) || (cm.description || '').toLowerCase().includes(q)
+  );
+
+  let mySubmitted = 0;
+  let myPending = 0;
+  if (!isDeo) {
+    visibleModules.forEach(cm => {
+      const hasSub = state.customSubmissions.some(s => s.module_id === cm.id && s.school_id === session.school_id);
+      if (hasSub) mySubmitted++; else myPending++;
+    });
+  }
+
+  const modsHtml = filtered.map((cm, idx) => {
     const targetList = getTargetSchoolsForModule(cm);
     const targetIds = new Set(targetList.map(s => s.id));
     const submittedCount = state.customSubmissions.filter(s => s.module_id === cm.id && targetIds.has(s.school_id)).length;
     const totalCount = targetList.length;
     const pendingCount = Math.max(0, totalCount - submittedCount);
+    const pct = totalCount > 0 ? Math.round((submittedCount / totalCount) * 100) : 0;
     const mySub = session.role === 'school' ? state.customSubmissions.find(s => s.module_id === cm.id && s.school_id === session.school_id) : null;
     const isTargeted = Array.isArray(cm.target_schools) && cm.target_schools.length > 0;
+    const numBadge = String(idx + 1).padStart(2, '0');
 
     return `
-      <div class="p-4 rounded-xl glass-surface shadow-sm flex flex-col justify-between gap-3">
+      <div class="p-4 rounded-xl glass-surface shadow-sm border ${!isDeo && !mySub ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200'} flex flex-col justify-between gap-3">
         <div>
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Custom Module</span>
-              ${isTargeted ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">Targeted: ${totalCount} Schools</span>` : ''}
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-700 text-white font-mono">#${numBadge}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Data Demand</span>
+              ${isTargeted ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">Targeted: ${totalCount}</span>` : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">All 124 Schools</span>'}
               ${cm.allow_nil ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Nil Gate</span>` : ''}
             </div>
-            <span class="text-[11px] text-slate-500">Due: ${escapeHtml(cm.due_date ? formatDateDMY(cm.due_date) : 'Open')}</span>
+            <span class="text-[11px] font-semibold text-slate-500">Due: ${escapeHtml(cm.due_date ? formatDateDMY(cm.due_date) : 'Open')}</span>
           </div>
-          <h4 class="text-sm font-bold text-slate-900 mt-2">${escapeHtml(cm.title)}</h4>
-          <p class="text-xs text-slate-600 mt-1">${escapeHtml(cm.description)}</p>
+          <h4 class="text-sm font-extrabold text-slate-900 mt-2 leading-snug">${escapeHtml(cm.title)}</h4>
+          ${cm.description ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(cm.description)}</p>` : ''}
+          ${isDeo ? `
+            <div class="mt-2.5">
+              <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-600 rounded-full" style="width:${pct}%"></div>
+              </div>
+            </div>
+          ` : ''}
         </div>
-        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          ${session.role === 'deo' ? `
-            <span class="text-xs font-semibold text-slate-700">Submitted: <strong class="text-emerald-700">${submittedCount}/${totalCount}</strong> | Pending: <strong class="text-rose-600">${pendingCount}</strong></span>
+        <div class="pt-3 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+          ${isDeo ? `
+            <span class="text-xs font-semibold text-slate-700">Submitted: <strong class="text-emerald-700">${submittedCount}/${totalCount}</strong> (${pct}%) | Pending: <strong class="text-rose-600">${pendingCount}</strong></span>
             <div class="flex flex-wrap gap-1.5">
               <button data-edit-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 text-xs font-semibold">Edit</button>
-              <button data-dup-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold" title="Duplicate Module">⧉ Duplicate</button>
+              <button data-dup-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold" title="Duplicate Demand">⧉ Duplicate</button>
               <button data-del-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>
               <button data-view-defaulters="${cm.id}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">Submissions &amp; Defaulters</button>
             </div>
           ` : `
-            <span class="text-xs font-semibold ${mySub ? 'text-emerald-700' : 'text-rose-600'}">${mySub ? (mySub.data?._is_nil ? `Submitted Nil (${mySub.submitted_at})` : `Submitted (${mySub.submitted_at})`) : 'Pending Submission'}</span>
-            <button data-fill-cm="${cm.id}" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">${mySub ? 'Update Submission' : 'Fill & Submit'}</button>
+            <span class="text-xs font-bold ${mySub ? 'text-emerald-700' : 'text-rose-600'}">${mySub ? (mySub.data?._is_nil ? `✓ Submitted Nil (${mySub.submitted_at})` : `✓ Submitted (${mySub.submitted_at})`) : '⏳ Pending Submission'}</span>
+            <button data-fill-cm="${cm.id}" class="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">${mySub ? 'Update Submission' : 'Fill & Submit'}</button>
           `}
         </div>
       </div>
@@ -58,59 +83,45 @@ function renderReports() {
   }).join('');
 
   document.getElementById('main-content').innerHTML = `
-    <div class="space-y-6">
-      <!-- READY-MADE REPORTS -->
-      <div class="glass-surface rounded-xl p-5 shadow-sm">
-        <h3 class="text-sm font-bold text-slate-900 mb-3">Ready-Made &amp; Custom-Column Reports</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <button id="rep-schools" class="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
-            <div class="text-xs font-bold text-slate-900">Schools Profile Report</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Custom columns Excel / PDF</div>
-          </button>
-          <button id="rep-staff" class="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
-            <div class="text-xs font-bold text-slate-900">Staff Directory Report</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Custom columns Excel / PDF</div>
-          </button>
-          <button id="rep-vacancy" class="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
-            <div class="text-xs font-bold text-slate-900">Vacancy Position Report</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Sanctioned / Working / Vacant</div>
-          </button>
-          <button id="rep-accounts" class="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
-            <div class="text-xs font-bold text-slate-900">NSB / FTF Balances</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">All accounts closing summary</div>
-          </button>
+    <div class="space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="glass-surface rounded-xl p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-slate-500">Total Active Demands</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-1 font-mono">${String(visibleModules.length).padStart(2, '0')}</div>
+        </div>
+        <div class="glass-surface rounded-xl p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-emerald-700">${isDeo ? 'Total School Submissions' : 'Completed by Your School'}</div>
+          <div class="text-2xl font-extrabold text-emerald-700 mt-1 font-mono">${isDeo ? state.customSubmissions.length : String(mySubmitted).padStart(2, '0')}</div>
+        </div>
+        <div class="glass-surface rounded-xl p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-rose-700">${isDeo ? 'Active Proformas Open' : 'Pending Your Action'}</div>
+          <div class="text-2xl font-extrabold text-rose-700 mt-1 font-mono">${isDeo ? String(visibleModules.length).padStart(2, '0') : String(myPending).padStart(2, '0')}</div>
         </div>
       </div>
 
-      <!-- CUSTOM DEO DATA COLLECTION MODULES -->
-      <div>
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-bold text-slate-900">DEO (SE) Custom Data Collection Modules</h3>
-          ${session.role === 'deo' ? `<button id="btn-create-cm" class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">+ Create Custom Module</button>` : ''}
+      <div class="glass-surface rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <input id="dc-search" value="${escapeHtml(searchQuery)}" placeholder="Search data demands by title or description..." class="w-full sm:max-w-sm px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-600" />
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="dc-reload-btn" class="px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold">↻ Refresh</button>
+          ${isDeo ? `<button id="btn-create-cm" class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">+ Create Data Demand</button>` : ''}
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${modsHtml || '<div class="p-6 rounded-xl glass-surface text-xs text-slate-500 col-span-2">No custom modules created yet. Click "+ Create Custom Module" to publish one to all 124 schools.</div>'}</div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        ${modsHtml || '<div class="p-8 rounded-xl glass-surface text-xs text-slate-500 text-center md:col-span-2">No data collection demands found.</div>'}
       </div>
     </div>
   `;
 
-  document.getElementById('rep-schools').addEventListener('click', () => openCustomExportModal('Schools Report', SCHOOL_EXPORT_COLS, () => getVisibleSchools(), 'Schools_Report'));
-  document.getElementById('rep-staff').addEventListener('click', () => openCustomExportModal('Staff Report', STAFF_EXPORT_COLS, () => getVisibleStaff(), 'Staff_Report'));
-  document.getElementById('rep-vacancy').addEventListener('click', () => openCustomExportModal('Vacancy Report', VACANCY_COLS, () => getVisibleVacancies(), 'Vacancy_Report'));
-  document.getElementById('rep-accounts').addEventListener('click', () => {
-    const accCols = [
-      { label: 'School', get: a => getSchoolById(a.school_id)?.school_name || '' },
-      { label: 'Type', get: a => a.type },
-      { label: 'Title', get: a => a.title },
-      { label: 'Bank', get: a => a.bank },
-      { label: 'IBAN', get: a => a.iban },
-      { label: 'Opening', get: a => a.opening },
-      { label: 'Total Credit', get: a => getAccountBalance(a).credit },
-      { label: 'Total Debit', get: a => getAccountBalance(a).debit },
-      { label: 'Closing Balance', get: a => getAccountBalance(a).closing }
-    ];
-    openCustomExportModal('NSB / FTF Summary', accCols, () => getVisibleAccounts(), 'Accounts_Summary');
+  updateDataCollectionBadge();
+  document.getElementById('dc-search').addEventListener('input', e => renderDataCollection(e.target.value));
+  document.getElementById('dc-reload-btn').addEventListener('click', async () => {
+    if (!initSupabase()) return toast('Not connected to Supabase', 'error');
+    isLiveMode = true;
+    await syncFromSupabase();
+    renderDataCollection(searchQuery);
+    toast('Data Collection refreshed ✓');
   });
-
   document.getElementById('btn-create-cm')?.addEventListener('click', () => openCreateCustomModuleModal(null));
   document.querySelectorAll('[data-edit-cm]').forEach(b => b.addEventListener('click', () => openCreateCustomModuleModal(b.dataset.editCm)));
   document.querySelectorAll('[data-dup-cm]').forEach(b => b.addEventListener('click', async () => {
@@ -129,21 +140,102 @@ function renderReports() {
       target_schools: copy.target_schools || [], allow_nil: !!copy.allow_nil, nil_question: copy.nil_question || ''
     });
     saveState();
-    renderReports();
-    toast('Custom module duplicated!');
+    renderDataCollection();
+    toast('Data Demand duplicated!');
   }));
   document.querySelectorAll('[data-del-cm]').forEach(b => b.addEventListener('click', () => {
-    confirmAction('Delete Custom Module', 'Delete this custom module and all its submissions?', () => {
+    confirmAction('Delete Data Demand', 'Delete this data collection module and all its submissions?', () => {
       sbRemove('custom_modules', b.dataset.delCm);
       state.customModules = state.customModules.filter(m => m.id !== b.dataset.delCm);
       state.customSubmissions = state.customSubmissions.filter(s => s.module_id !== b.dataset.delCm);
       saveState();
-      renderReports();
-      toast('Custom module deleted');
+      renderDataCollection();
+      toast('Data Demand deleted');
     });
   }));
   document.querySelectorAll('[data-view-defaulters]').forEach(b => b.addEventListener('click', () => openDefaulterModal(b.dataset.viewDefaulters)));
   document.querySelectorAll('[data-fill-cm]').forEach(b => b.addEventListener('click', () => openFillCustomModuleModal(b.dataset.fillCm)));
+}
+
+function renderReports() {
+  const isDeo = session.role === 'deo';
+  document.getElementById('main-content').innerHTML = `
+    <div class="space-y-5">
+      <div class="glass-surface rounded-xl p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">Ready-Made &amp; Custom-Column Reports</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Select any module below to pick custom columns and export official branded PDF or Excel sheets.</p>
+          </div>
+          ${isDeo ? `<button id="rep-full-backup" class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">⬇ 1-Click Full District Backup (Excel)</button>` : ''}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <button id="rep-schools" class="p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+            <div class="text-xs font-extrabold text-slate-900">Schools Profile Report</div>
+            <div class="text-[11px] text-slate-500 mt-1">EMIS, Head, DDO, Classrooms, Toilets &amp; Area (Custom PDF / Excel)</div>
+          </button>
+          <button id="rep-staff" class="p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+            <div class="text-xs font-extrabold text-slate-900">Staff Directory Report</div>
+            <div class="text-[11px] text-slate-500 mt-1">Teaching, Non-Teaching &amp; STI Records (Custom PDF / Excel)</div>
+          </button>
+          <button id="rep-vacancy" class="p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+            <div class="text-xs font-extrabold text-slate-900">Vacancy Position (Top BPS First)</div>
+            <div class="text-[11px] text-slate-500 mt-1">Sanctioned / Working / Vacant with Teaching &amp; Non-Teaching split</div>
+          </button>
+          <button id="rep-accounts" class="p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+            <div class="text-xs font-extrabold text-slate-900">NSB / FTF Accounts Summary</div>
+            <div class="text-[11px] text-slate-500 mt-1">All accounts opening, credit, debit &amp; closing balances</div>
+          </button>
+          <button id="rep-registry" class="p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+            <div class="text-xs font-extrabold text-slate-900">Student Registry (SIS Master)</div>
+            <div class="text-[11px] text-slate-500 mt-1">Custom-field PDF / Excel export of enrolled students (ECE–12th)</div>
+          </button>
+          <button id="rep-sti-leaves" class="p-4 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition">
+            <div class="text-xs font-extrabold text-slate-900">STI Casual Leave Register</div>
+            <div class="text-[11px] text-slate-500 mt-1">Export STI C-Leave applications &amp; approvals (Excel / PDF)</div>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('rep-full-backup')?.addEventListener('click', exportFullDistrictBackup);
+  document.getElementById('rep-schools').addEventListener('click', () => openCustomExportModal('Schools Report', SCHOOL_EXPORT_COLS, () => getVisibleSchools(), 'Schools_Report'));
+  document.getElementById('rep-staff').addEventListener('click', () => openCustomExportModal('Staff Report', STAFF_EXPORT_COLS, () => getVisibleStaff(), 'Staff_Report'));
+  document.getElementById('rep-vacancy').addEventListener('click', () => openCustomExportModal('Vacancy Report (Top BPS First)', VACANCY_COLS, () => sortVacanciesTopBpsFirst(getVisibleVacancies()), 'Vacancy_Report'));
+  document.getElementById('rep-accounts').addEventListener('click', () => {
+    const accCols = [
+      { label: 'School', get: a => getSchoolById(a.school_id)?.school_name || '' },
+      { label: 'Type', get: a => a.type },
+      { label: 'Title', get: a => a.title },
+      { label: 'Bank', get: a => a.bank },
+      { label: 'IBAN', get: a => a.iban },
+      { label: 'Opening', get: a => a.opening },
+      { label: 'Total Credit', get: a => getAccountBalance(a).credit },
+      { label: 'Total Debit', get: a => getAccountBalance(a).debit },
+      { label: 'Closing Balance', get: a => getAccountBalance(a).closing }
+    ];
+    openCustomExportModal('NSB / FTF Summary', accCols, () => getVisibleAccounts(), 'Accounts_Summary');
+  });
+  document.getElementById('rep-registry').addEventListener('click', () => {
+    if (typeof openRegistryCustomExportModal === 'function') openRegistryCustomExportModal(getVisibleRegistryStudents());
+    else navigateTo('registry');
+  });
+  document.getElementById('rep-sti-leaves').addEventListener('click', () => {
+    const lvs = getVisibleStiLeaves();
+    const sMap = new Map(state.schools.map(s => [s.id, s.school_name]));
+    const cols = [
+      { label: 'STI Name', get: l => l.staff_name },
+      { label: 'CNIC', get: l => formatCNICDash(l.cnic_no || '') },
+      { label: 'School', get: l => sMap.get(l.school_id) || l.emis_code },
+      { label: 'From', get: l => formatDateDMY(l.from_date) },
+      { label: 'To', get: l => formatDateDMY(l.to_date) },
+      { label: 'Days', get: l => l.days },
+      { label: 'Status', get: l => l.status },
+      { label: 'Reason', get: l => l.reason }
+    ];
+    openCustomExportModal('STI C-Leave Register', cols, () => lvs, 'STI_C_Leaves_Report');
+  });
 }
 
 function openCreateCustomModuleModal(moduleId = null) {
@@ -349,7 +441,7 @@ function openCreateCustomModuleModal(moduleId = null) {
     });
     saveState();
     closeModal();
-    renderReports();
+    renderDataCollection(); updateDataCollectionBadge();
     lucide.createIcons();
     toast(existing ? 'Custom module updated' : 'Custom module published');
   });
@@ -493,7 +585,7 @@ async function openDefaulterModal(moduleId) {
         await sbRemove('custom_module_submissions', subId);
         state.customSubmissions = state.customSubmissions.filter(x => x.id !== subId);
         saveState();
-        renderReports();
+        renderDataCollection(); updateDataCollectionBadge();
         openDefaulterModal(moduleId);
         toast('School response deleted');
       });
@@ -728,7 +820,7 @@ function openFillCustomModuleModal(moduleId) {
     }, 'module_id,school_id');
     saveState();
     closeModal();
-    renderReports();
+    renderDataCollection(); updateDataCollectionBadge();
     toast('Submitted successfully with timestamp');
   });
 }

@@ -5,21 +5,55 @@ window.addEventListener('DOMContentLoaded', async () => {
   lucide.createIcons();
 
   try {
-    const savedRaw = localStorage.getItem(SESSION_KEY);
-    if (savedRaw) {
-      const saved = JSON.parse(savedRaw);
-      if (saved && saved.session) {
-        session = saved.session;
-        isLiveMode = !!saved.isLiveMode;
-        currentNav = saved.currentNav || (session.role === 'staff' ? 'myprofile' : 'dashboard');
-        if (initSupabase()) {
-          const ok = await syncFromSupabase();
-          if (ok) isLiveMode = true;
+    const saved = loadSavedSession();
+    if (saved && saved.expired) {
+      toast('Session expired after 30 minutes of inactivity. Please sign in again.', 'info');
+    } else if (saved && saved.session) {
+      session = saved.session;
+      isLiveMode = !!saved.isLiveMode;
+      currentNav = saved.currentNav || (session.role === 'staff' ? 'myprofile' : 'dashboard');
+      lastActivityAt = Date.now();
+      saveSession();
+      // Enter app immediately so refresh never flashes login screen, then sync live data in background
+      enterApp(true);
+      if (initSupabase()) {
+        const ok = await syncFromSupabase();
+        if (ok) {
+          isLiveMode = true;
+          saveSession();
+          refreshRoleSidebarVisibility();
+          navigateTo(currentNav);
         }
-        enterApp(true);
       }
     }
   } catch (e) {}
+
+  // Track user activity (throttled every 15s) & auto-logout after 30 minutes of inactivity
+  let _lastTouchSave = 0;
+  function onUserActivity() {
+    if (!session) return;
+    const now = Date.now();
+    lastActivityAt = now;
+    if (now - _lastTouchSave > 15000) {
+      _lastTouchSave = now;
+      saveSession();
+    }
+  }
+  ['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(evt => {
+    window.addEventListener(evt, onUserActivity, { passive: true });
+  });
+  setInterval(() => {
+    if (!session) return;
+    if ((Date.now() - lastActivityAt) > SESSION_TIMEOUT_MS) {
+      session = null;
+      isLiveMode = false;
+      clearSession();
+      closeModal();
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-view').classList.remove('hidden');
+      toast('You were automatically signed out after 30 minutes of inactivity.', 'info');
+    }
+  }, 30000);
 
   let loginCheckTimer = null;
   async function updateLoginFieldsForUser(val) {
@@ -206,6 +240,12 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   document.querySelectorAll('#sidebar-nav .sidebar-link').forEach(btn => {
     btn.addEventListener('click', () => navigateTo(btn.dataset.nav));
+  });
+  document.getElementById('students-dropdown-toggle')?.addEventListener('click', () => {
+    const menu = document.getElementById('students-dropdown-menu');
+    const chev = document.getElementById('students-dropdown-chevron');
+    if (menu) menu.classList.toggle('hidden');
+    if (chev) chev.classList.toggle('rotate-180');
   });
 
   document.getElementById('logout-btn').addEventListener('click', () => {
