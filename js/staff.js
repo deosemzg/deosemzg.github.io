@@ -442,8 +442,8 @@ function openStaffModal(staffId) {
         <input id="st-wa" value="${escapeHtml(r.whatsapp_no)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="0300-1234567" />
       </div>
       <div>
-        <label class="block font-semibold text-slate-600 mb-1">CNIC No. (With Dashes) *</label>
-        <input id="st-cnic" required value="${escapeHtml(r.cnic)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="32303-1234567-1" />
+        <label class="block font-semibold text-slate-600 mb-1">CNIC No. (With Dashes)</label>
+        <input id="st-cnic" value="${escapeHtml(r.cnic)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="32303-1234567-1" />
       </div>
       <div>
         <label class="block font-semibold text-slate-600 mb-1">Email Address</label>
@@ -604,18 +604,19 @@ function openStaffModal(staffId) {
 
     const grp = document.getElementById('st-group').value;
     const empType = grp === 'STI' ? 'Contract' : document.getElementById('st-emp-type').value;
-    const cnicFormatted = formatCNICDash(document.getElementById('st-cnic').value.trim());
-    const cnicDigits = normalizeCnic(cnicFormatted);
-    if (cnicDigits.length !== 13) {
-      return toast('Please enter a valid 13-digit CNIC (e.g. 32303-1234567-1)', 'error');
+    const cnicRaw = document.getElementById('st-cnic').value.trim();
+    const cnicDigits = cnicRaw.replace(/\D/g, '');
+    if (cnicRaw && cnicDigits.length !== 13) {
+      return toast('If entering CNIC, please enter all 13 digits (e.g. 32303-1234567-1)', 'error');
     }
+    const cnicFormatted = cnicDigits.length === 13 ? formatCNICDash(cnicDigits) : '';
 
     // For STIs, CNIC is automatically their Personal No
     let pno = document.getElementById('st-pno').value.trim();
     if (grp === 'STI') {
-      pno = cnicFormatted;
+      pno = cnicFormatted || pno || ('STI-' + Date.now());
     } else if (!pno) {
-      pno = 'P-' + cnicDigits;
+      pno = cnicDigits ? ('P-' + cnicDigits) : ('P-' + Date.now());
     }
 
     const rec = {
@@ -1005,7 +1006,7 @@ function openAssignClassesModal(staffId) {
     document.getElementById('ac-save-btn').addEventListener('click', async () => {
       st.assigned_classes = assigned;
       saveState();
-      await sbWrite('staff', { id: st.id, assigned_classes: assigned });
+      await sbUpdate('staff', st.id, { assigned_classes: assigned });
       closeModal();
       renderStaff();
       lucide.createIcons();
@@ -1231,7 +1232,7 @@ function renderStiLeaves(statusFilter = 'All') {
       lv.status = newStatus;
       lv.head_remarks = rem.trim();
       saveState();
-      await sbWrite('sti_leaves', { id: lv.id, status: lv.status, head_remarks: lv.head_remarks });
+      await sbUpdate('sti_leaves', lv.id, { status: lv.status, head_remarks: lv.head_remarks });
       renderStiLeaves(statusFilter);
       lucide.createIcons();
       toast(`STI C-Leave ${newStatus}`);

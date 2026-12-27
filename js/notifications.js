@@ -64,7 +64,8 @@ async function markNotificationSeen(notifId) {
   if (n.seen_by.includes(emis)) return;
   n.seen_by.push(emis);
   saveState();
-  await sbWrite('notifications_library', { id: n.id, seen_by: n.seen_by });
+  if (typeof updateNotificationsBadge === 'function') updateNotificationsBadge();
+  await sbUpdate('notifications_library', n.id, { seen_by: n.seen_by });
 }
 
 function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFilter = 'All') {
@@ -235,7 +236,7 @@ function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFi
       if (!n) return;
       n.is_pinned = !n.is_pinned;
       saveState();
-      await sbWrite('notifications_library', { id: n.id, is_pinned: n.is_pinned });
+      await sbUpdate('notifications_library', n.id, { is_pinned: n.is_pinned });
       renderNotificationsLibrary(searchQuery, catFilter, monthFilter);
       toast(n.is_pinned ? 'Notification pinned to top' : 'Notification unpinned');
     });

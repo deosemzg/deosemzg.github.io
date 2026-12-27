@@ -844,6 +844,9 @@ async function flushSyncQueue(silent = false) {
       if (item.op === 'delete') {
         const { error } = await sbClient.from(item.table).delete().eq('id', item.id);
         if (error) remaining.push(item); else syncedCount++;
+      } else if (item.op === 'update') {
+        const { error } = await sbClient.from(item.table).update(item.patch).eq('id', item.id);
+        if (error) remaining.push(item); else syncedCount++;
       } else {
         const opts = item.onConflict ? { onConflict: item.onConflict } : undefined;
         const { error } = await sbClient.from(item.table).upsert(item.row, opts);
@@ -889,6 +892,36 @@ async function sbWrite(table, row, onConflict = null) {
   } catch (e) {
     enqueuePendingSync({ op: 'upsert', table, row, onConflict });
     toast(`Saved locally — will auto-sync when signal returns (${getSyncQueue().length} pending).`, 'info');
+    return true;
+  }
+}
+
+
+async function sbUpdate(table, id, patch) {
+  if (!sbClient) initSupabase();
+  if (!isLiveMode || !sbClient) return false;
+  if (!navigator.onLine) {
+    enqueuePendingSync({ op: 'update', table, id, patch });
+    toast(`Offline — update queued (${getSyncQueue().length} pending sync).`, 'info');
+    return true;
+  }
+  updateCloudSyncPill('saving');
+  try {
+    const { error } = await sbClient.from(table).update(patch).eq('id', id);
+    if (error) {
+      if (/fetch|network|timeout|abort/i.test(String(error.message || ''))) {
+        enqueuePendingSync({ op: 'update', table, id, patch });
+        toast(`Network unstable — update queued (${getSyncQueue().length} pending sync).`, 'info');
+        return true;
+      }
+      updateCloudSyncPill();
+      toast(`Supabase (${table}): ${error.message}`, 'error');
+      return false;
+    }
+    updateCloudSyncPill();
+    return true;
+  } catch (e) {
+    enqueuePendingSync({ op: 'update', table, id, patch });
     return true;
   }
 }
@@ -1847,6 +1880,27 @@ function updateDataCollectionBadge() {
   }
 }
 
+function updateNotificationsBadge() {
+  const badge = document.getElementById('notif-nav-badge');
+  if (!badge || !session) return;
+  if (session.role !== 'school') {
+    badge.classList.add('hidden');
+    return;
+  }
+  const myEmis = String(session.emis_code || getSchoolById(session.school_id)?.emis_code || '').trim();
+  if (!myEmis) { badge.classList.add('hidden'); return; }
+  const unread = (state.notificationsLibrary || []).filter(n => {
+    const seenArr = Array.isArray(n.seen_by) ? n.seen_by : [];
+    return !seenArr.includes(myEmis);
+  }).length;
+  if (unread > 0) {
+    badge.textContent = String(unread).padStart(2, '0');
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
 function refreshRoleSidebarVisibility() {
   const role = session?.role || 'deo';
   const me = role === 'staff' ? getCurrentStaffRecord() : null;
@@ -1867,6 +1921,7 @@ function refreshRoleSidebarVisibility() {
     stuGroup.classList.toggle('hidden', !allowed.has('registry') && !allowed.has('students'));
   }
   updateDataCollectionBadge();
+  updateNotificationsBadge();
 }
 
 function enterApp(isRestore = false) {
@@ -1971,6 +2026,7 @@ function navigateTo(nav) {
   lastActivityAt = Date.now();
   saveSession();
   updateDataCollectionBadge();
+  updateNotificationsBadge();
   document.querySelectorAll('.sidebar-link').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.nav === nav);
   });
