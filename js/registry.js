@@ -13,7 +13,7 @@ const REGISTRY_EXPORT_COLS = [
   { key: 'sr', label: 'Sr. No', defaultOn: true, get: (r, i) => i + 1 },
   { key: 'enrl_no', label: 'Enrl #', defaultOn: true, get: r => r.enrl_no || '' },
   { key: 'student_name', label: 'Student Name', defaultOn: true, get: r => r.student_name || '' },
-  { key: 'father_name', label: 'Father / Guardian', defaultOn: true, get: r => (r.guardian_relation ? `(${r.guardian_relation}) ` : '') + (r.father_name || '') },
+  { key: 'father_name', label: 'Father / Guardian', defaultOn: true, get: r => r.father_name || '' },
   { key: 'gender', label: 'Gender', defaultOn: true, get: r => r.gender || '' },
   { key: 'class_name', label: 'Class', defaultOn: true, get: r => r.class_name || '' },
   { key: 'section_name', label: 'Section', defaultOn: true, get: r => r.section_name || '' },
@@ -381,7 +381,7 @@ function renderStudentRegistry(searchQuery = '', schoolFilter = 'All', classFilt
       <td class="px-3 py-2 font-mono font-bold text-slate-800">${escapeHtml(r.enrl_no || '-')}</td>
       <td class="px-3 py-2 font-semibold text-slate-900">
         ${escapeHtml(r.student_name)}
-        <div class="text-[10px] text-slate-500">(${escapeHtml(r.guardian_relation || 'F')}) ${escapeHtml(r.father_name || '-')}</div>
+        <div class="text-[10px] text-slate-500">${escapeHtml(r.father_name || '-')}</div>
       </td>
       ${isDeo ? `<td class="px-3 py-2 text-[11px]">${escapeHtml(schoolMap.get(r.school_id) || r.emis_code || '')}</td>` : ''}
       <td class="px-3 py-2 whitespace-nowrap">
@@ -817,7 +817,7 @@ function openSisPdfImportModal() {
                 <tr>
                   <td class="px-2 py-1 font-mono">${escapeHtml(s.enrl_no)}</td>
                   <td class="px-2 py-1 font-semibold">${escapeHtml(s.student_name)}</td>
-                  <td class="px-2 py-1">(${escapeHtml(s.guardian_relation)}) ${escapeHtml(s.father_name)}</td>
+                  <td class="px-2 py-1">${escapeHtml(s.father_name)}</td>
                   <td class="px-2 py-1">${escapeHtml(s.gender)}</td>
                   <td class="px-2 py-1 font-mono">${escapeHtml(formatDateDMY(s.dob))}</td>
                   <td class="px-2 py-1 font-mono">${escapeHtml(s.form_b || '-')}${s.sis_dup_bform ? ' ⚠' : ''}</td>

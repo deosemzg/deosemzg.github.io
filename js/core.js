@@ -701,6 +701,7 @@ async function syncFromSupabase() {
         is_pinned: !!n.is_pinned,
         issued_by: n.issued_by || 'DEO (SE) Muzaffargarh',
         seen_by: Array.isArray(n.seen_by) ? n.seen_by : [],
+        target_audience: Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head', 'Teaching', 'Non-Teaching', 'STI'],
         created_at: n.created_at || new Date().toISOString()
       }));
     }
@@ -746,6 +747,8 @@ async function syncFromSupabase() {
     }
     saveState();
     updateCloudSyncPill();
+    updateDataCollectionBadge();
+    updateNotificationsBadge();
     return true;
   } catch (e) {
     console.warn('Supabase sync failed:', e);
@@ -1890,6 +1893,8 @@ function updateNotificationsBadge() {
   const myEmis = String(session.emis_code || getSchoolById(session.school_id)?.emis_code || '').trim();
   if (!myEmis) { badge.classList.add('hidden'); return; }
   const unread = (state.notificationsLibrary || []).filter(n => {
+    const aud = Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head', 'Teaching', 'Non-Teaching', 'STI'];
+    if (!aud.includes('Head')) return false;
     const seenArr = Array.isArray(n.seen_by) ? n.seen_by : [];
     return !seenArr.includes(myEmis);
   }).length;

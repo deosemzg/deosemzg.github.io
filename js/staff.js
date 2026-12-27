@@ -1227,15 +1227,22 @@ function renderStiLeaves(statusFilter = 'All') {
       const newStatus = btn.dataset.stiApprove ? 'Approved' : 'Rejected';
       const lv = state.stiLeaves.find(x => x.id === id);
       if (!lv) return;
-      const rem = prompt(`${newStatus} C-Leave for ${lv.staff_name} — optional Head remarks:`, lv.head_remarks || '');
-      if (rem === null) return;
+      let rem = '';
+      if (newStatus === 'Rejected') {
+        const entered = prompt(`Reject C-Leave for ${lv.staff_name} — optional Head remarks:`, lv.head_remarks || '');
+        if (entered === null) return;
+        rem = entered.trim();
+      }
+      const ok = await sbUpdate('sti_leaves', lv.id, { status: newStatus, head_remarks: rem });
+      if (!ok && isLiveMode) {
+        return toast('Could not update C-Leave in Supabase — check connection and try again.', 'error');
+      }
       lv.status = newStatus;
-      lv.head_remarks = rem.trim();
+      lv.head_remarks = rem;
       saveState();
-      await sbUpdate('sti_leaves', lv.id, { status: lv.status, head_remarks: lv.head_remarks });
       renderStiLeaves(statusFilter);
       lucide.createIcons();
-      toast(`STI C-Leave ${newStatus}`);
+      toast(`STI C-Leave ${newStatus} ✓`);
     });
   });
 

@@ -71,8 +71,17 @@ async function markNotificationSeen(notifId) {
 function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFilter = 'All') {
   const isDeo = session?.role === 'deo';
   const isSchool = session?.role === 'school';
+  const isStaff = session?.role === 'staff';
+  const meStaff = isStaff ? getCurrentStaffRecord() : null;
+  const myStaffGroup = meStaff?.group || session?.staff_group || 'Teaching';
   const myEmis = isSchool ? String(session.emis_code || getSchoolById(session.school_id)?.emis_code || '').trim() : '';
-  const all = (state.notificationsLibrary || []).slice().sort((a, b) => {
+  const all = (state.notificationsLibrary || []).filter(n => {
+    if (isDeo) return true;
+    const aud = Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head', 'Teaching', 'Non-Teaching', 'STI'];
+    if (isSchool) return aud.includes('Head');
+    if (isStaff) return aud.includes(myStaffGroup);
+    return true;
+  }).slice().sort((a, b) => {
     if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
     return String(b.issue_date || b.created_at || '').localeCompare(String(a.issue_date || a.created_at || ''));
   });
@@ -118,6 +127,7 @@ function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFi
           </div>
           <h4 class="text-sm font-extrabold text-slate-900 mt-2 leading-snug">${escapeHtml(n.title)}</h4>
           ${n.description ? `<p class="text-xs text-slate-600 mt-1 leading-relaxed">${escapeHtml(n.description)}</p>` : ''}
+          ${isDeo ? `<div class="mt-2 flex flex-wrap items-center gap-1"><span class="text-[10px] text-slate-400 font-semibold">Visible to:</span>${(Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head','Teaching','Non-Teaching','STI']).map(a => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9px] font-bold">${escapeHtml(a==='Head'?'School Heads':a)}</span>`).join('')}</div>` : ''}
         </div>
         <div class="pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2">
@@ -323,6 +333,15 @@ function openAddNotificationModal() {
         <label class="block font-semibold text-slate-600 mb-1">Short Description / Instructions</label>
         <textarea id="nf-desc" rows="2" placeholder="Optional summary for School Heads & Staff..." class="w-full px-3 py-2 border border-slate-300 rounded-lg"></textarea>
       </div>
+      <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+        <div class="font-bold text-emerald-900">Visible To (Select Audience) *</div>
+        <div class="flex flex-wrap gap-3 text-xs font-semibold text-slate-700">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="nf-aud rounded text-emerald-700" value="Head" checked /> School Heads</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="nf-aud rounded text-emerald-700" value="Teaching" checked /> Teaching Staff</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="nf-aud rounded text-emerald-700" value="Non-Teaching" checked /> Non-Teaching Staff</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="nf-aud rounded text-emerald-700" value="STI" checked /> STIs</label>
+        </div>
+      </div>
       <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
         <div class="font-bold text-slate-800">Attach PDF / Image (Choose Either Option)</div>
         <div>
@@ -381,6 +400,10 @@ function openAddNotificationModal() {
       is_pinned: document.getElementById('nf-pin').checked,
       issued_by: 'Mr. Khalid Khosa, DEO (SE) Muzaffargarh',
       seen_by: [],
+      target_audience: (() => {
+        const vals = Array.from(document.querySelectorAll('.nf-aud:checked')).map(el => el.value);
+        return vals.length ? vals : ['Head'];
+      })(),
       created_at: new Date().toISOString()
     };
     btn.disabled = true;
