@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DEA (SE) Muzaffargarh — 124 Public Schools Portal</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#065f46" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DEA MZG Portal" />
+  <link rel="apple-touch-icon" href="./assets/LOGO.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -109,11 +115,18 @@
           <span id="login-hint-text" class="text-slate-500">School Heads use 8-digit EMIS; Teachers &amp; Staff use 13-digit CNIC.</span>
           <button type="button" id="login-forgot-btn" class="text-emerald-700 hover:text-emerald-900 font-bold hover:underline shrink-0">Forgot Password?</button>
         </div>
-        <div id="login-forgot-box" class="hidden text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5">
-          <strong>Forgot Password?</strong> School Heads: contact the <strong>Office of the DEO (SE), Muzaffargarh</strong>. Teachers &amp; Staff: contact your <strong>School Head</strong> or <strong>DEO (SE) Office</strong> to retrieve or reset your password.
+        <div id="login-forgot-box" class="hidden text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 space-y-1.5">
+          <div><strong>Forgot Password?</strong> Contact <strong>DEO (SE) Office Cell No: 0341-6198644 (WhatsApp)</strong> for Password assistance.</div>
+          <div class="text-[11px] text-amber-800">Teachers &amp; Staff may also contact their <strong>School Head</strong>.</div>
+          <a href="https://wa.me/923416198644" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp DEO (SE) Office (0341-6198644)
+          </a>
         </div>
         <div id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></div>
         <button id="login-submit-btn" type="submit" class="w-full py-2.5 bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 text-white font-semibold rounded-xl text-sm transition shadow-md shadow-emerald-900/15">Sign In to Portal</button>
+        <button id="pwa-install-btn-login" type="button" class="w-full py-2 rounded-xl border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center justify-center gap-2 transition">
+          <i data-lucide="smartphone" class="w-4 h-4 text-emerald-700"></i> Install DEA (SE) Mobile App
+        </button>
       </form>
     </div>
   </div>
@@ -139,6 +152,9 @@
     <nav id="sidebar-nav" class="flex-1 py-4 px-2 space-y-1 overflow-y-auto scrollbar-thin">
       <button data-nav="dashboard" class="sidebar-link active w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-left">
         <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i><span>Dashboard &amp; Notices</span>
+      </button>
+      <button data-nav="datahealth" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
+        <i data-lucide="activity" class="w-4 h-4 shrink-0"></i><span>Data Health Center</span>
       </button>
       <button data-nav="schools" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
         <i data-lucide="school" class="w-4 h-4 shrink-0"></i><span>Schools</span>
@@ -195,6 +211,9 @@
       <div class="text-[11px] text-emerald-300/70 uppercase tracking-wider font-semibold">Logged in as</div>
       <div id="sidebar-user-name" class="text-xs font-semibold text-white truncate mt-0.5">Mr. Khalid Khosa</div>
       <div id="sidebar-user-role" class="text-[11px] text-emerald-300 truncate">DEO (SE) Admin</div>
+      <button id="pwa-install-btn-sidebar" type="button" class="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-semibold text-white transition">
+        <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> Install Mobile App
+      </button>
       <a href="https://www.facebook.com/majidkhanbalouch017" target="_blank" rel="noopener noreferrer" class="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/80 hover:bg-blue-600 text-[11px] font-semibold text-white transition">
         <i data-lucide="facebook" class="w-3.5 h-3.5"></i> DEO (SE) Facebook
       </a>
@@ -219,6 +238,11 @@
           <h2 id="page-title" class="text-base sm:text-lg font-bold text-slate-900 truncate">Dashboard</h2>
           <p id="page-subtitle" class="text-xs text-slate-500 truncate">District Education Authority (SE) Muzaffargarh</p>
         </div>
+      </div>
+      <div id="global-search-wrap" class="relative hidden md:block flex-1 max-w-sm mx-2">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input id="global-search-input" type="search" autocomplete="off" placeholder="Instant Search: School, EMIS, Staff, CNIC, Student..." class="w-full pl-8 pr-3 py-1.5 rounded-full border border-slate-300/90 bg-white/90 text-xs focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 outline-none transition" />
+        <div id="global-search-results" class="hidden absolute left-0 right-0 mt-1.5 bg-white rounded-xl shadow-2xl border border-slate-200 max-h-96 overflow-y-auto z-50"></div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="topbar-notice-btn" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition"><i data-lucide="megaphone" class="w-3.5 h-3.5"></i> + Issue Notice</button>
@@ -256,17 +280,18 @@
 </div>
 
 
-<script src="./js/core.js?v=2.4"></script>
-<script src="./js/dashboard.js?v=2.4"></script>
-<script src="./js/schools.js?v=2.4"></script>
-<script src="./js/staff.js?v=2.4"></script>
-<script src="./js/vacancy.js?v=2.4"></script>
-<script src="./js/accounts.js?v=2.4"></script>
-<script src="./js/students.js?v=2.4"></script>
-<script src="./js/registry.js?v=2.4"></script>
-<script src="./js/diary.js?v=2.4"></script>
-<script src="./js/notifications.js?v=2.4"></script>
-<script src="./js/reports.js?v=2.4"></script>
-<script src="./js/boot.js?v=2.4"></script>
+<script src="./js/core.js?v=2.5"></script>
+<script src="./js/dashboard.js?v=2.5"></script>
+<script src="./js/health.js?v=2.5"></script>
+<script src="./js/schools.js?v=2.5"></script>
+<script src="./js/staff.js?v=2.5"></script>
+<script src="./js/vacancy.js?v=2.5"></script>
+<script src="./js/accounts.js?v=2.5"></script>
+<script src="./js/students.js?v=2.5"></script>
+<script src="./js/registry.js?v=2.5"></script>
+<script src="./js/diary.js?v=2.5"></script>
+<script src="./js/notifications.js?v=2.5"></script>
+<script src="./js/reports.js?v=2.5"></script>
+<script src="./js/boot.js?v=2.5"></script>
 </body>
 </html>
