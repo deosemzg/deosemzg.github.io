@@ -26,6 +26,17 @@ const PUNJAB_DISTRICTS = {
   "Rahim Yar Khan": ["Rahim Yar Khan", "Khanpur", "Liaquatpur", "Sadiqabad"]
 };
 
+
+const ALL_PUNJAB_DISTRICTS = [
+  'Attock', 'Bahawalnagar', 'Bahawalpur', 'Bhakkar', 'Chakwal', 'Chiniot',
+  'Dera Ghazi Khan', 'Faisalabad', 'Gujranwala', 'Gujrat', 'Hafizabad', 'Jhang',
+  'Jhelum', 'Kasur', 'Khanewal', 'Khushab', 'Kot Addu', 'Lahore', 'Layyah',
+  'Lodhran', 'Mandi Bahauddin', 'Mianwali', 'Multan', 'Murree', 'Muzaffargarh',
+  'Nankana Sahib', 'Narowal', 'Okara', 'Pakpattan', 'Rahim Yar Khan', 'Rajanpur',
+  'Rawalpindi', 'Sahiwal', 'Sargodha', 'Sheikhupura', 'Sialkot', 'Talagang',
+  'Taunsa', 'Toba Tek Singh', 'Vehari', 'Wazirabad'
+];
+
 const PAKISTAN_BANKS = [
   "National Bank of Pakistan (NBP)",
   "Habib Bank Limited (HBL)",
@@ -438,29 +449,43 @@ function makeUUID() {
 
 async function fetchAllRows(table, schoolFilter = null, orderCol = null, hasEmisCol = true) {
   const pageSize = 1000;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function runQuery(useOrder, useOrEmis) {
     let all = [];
     let from = 0;
     while (true) {
-      let q = sbClient.from(table).select('*');
-      if (schoolFilter) {
-        const sid = typeof schoolFilter === 'object' ? schoolFilter.school_id : schoolFilter;
-        const emis = typeof schoolFilter === 'object' ? schoolFilter.emis_code : null;
-        if (useOrEmis && hasEmisCol && sid && emis) {
-          q = q.or(`school_id.eq.${sid},emis_code.eq.${emis}`);
-        } else if (sid) {
-          q = q.eq('school_id', sid);
-        } else if (emis && hasEmisCol) {
-          q = q.eq('emis_code', emis);
+      let pageData = null;
+      let pageErr = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          let q = sbClient.from(table).select('*');
+          if (schoolFilter) {
+            const sid = typeof schoolFilter === 'object' ? schoolFilter.school_id : schoolFilter;
+            const emis = typeof schoolFilter === 'object' ? schoolFilter.emis_code : null;
+            if (useOrEmis && hasEmisCol && sid && emis) {
+              q = q.or(`school_id.eq.${sid},emis_code.eq.${emis}`);
+            } else if (sid) {
+              q = q.eq('school_id', sid);
+            } else if (emis && hasEmisCol) {
+              q = q.eq('emis_code', emis);
+            }
+          }
+          if (useOrder) q = q.order(orderCol || 'id', { ascending: true });
+          q = q.range(from, from + pageSize - 1);
+          const { data, error } = await q;
+          if (!error) { pageData = data; pageErr = null; break; }
+          pageErr = error;
+          // Do not retry schema/missing-table errors
+          if (/does not exist|schema cache|42P01|42703/i.test(String(error.message || ''))) break;
+        } catch (ex) {
+          pageErr = ex;
         }
+        if (attempt < 3) await sleep(attempt * 350);
       }
-      if (useOrder) q = q.order(orderCol || 'id', { ascending: true });
-      q = q.range(from, from + pageSize - 1);
-      const { data, error } = await q;
-      if (error) return { data: null, error };
-      if (!data || data.length === 0) break;
-      all = all.concat(data);
-      if (data.length < pageSize) break;
+      if (pageErr) return { data: null, error: pageErr };
+      if (!pageData || pageData.length === 0) break;
+      all = all.concat(pageData);
+      if (pageData.length < pageSize) break;
       from += pageSize;
     }
     return { data: all, error: null };
@@ -528,20 +553,25 @@ async function syncFromSupabase() {
       }
     }
 
-    const [stfRes, vacRes, accRes, txnRes, notRes, cmRes, subRes, lkpRes, stuRes, dryRes, stiRes, nlibRes, regRes, fcfgRes] = await Promise.all([
+    // Wave 1: Core operational tables (prevents weak-signal socket exhaustion)
+    const [stfRes, vacRes, accRes, txnRes, regRes, stuRes] = await Promise.all([
       fetchAllRows('staff', schFilter, 'id', true),
       fetchAllRows('vacancy_positions', schFilter, 'id', true),
       fetchAllRows('school_accounts', schFilter, 'id', true),
       fetchAllRows('account_transactions', schFilter, 'id', false),
+      fetchAllRows('student_registry', schFilter, 'id', true),
+      fetchAllRows('student_results', schFilter, 'id', true)
+    ]);
+
+    // Wave 2: Secondary modules & configuration
+    const [notRes, cmRes, subRes, lkpRes, dryRes, stiRes, nlibRes, fcfgRes] = await Promise.all([
       sbClient.from('notices').select('*').order('created_at', { ascending: false }),
       sbClient.from('custom_modules').select('*').order('created_at', { ascending: false }),
       fetchAllRows('custom_module_submissions', schFilter, 'id', false),
       sbClient.from('custom_lookup_values').select('*'),
-      fetchAllRows('student_results', schFilter, 'id', true),
       fetchAllRows('dispatch_register', schFilter, 'id', true),
       fetchAllRows('sti_leaves', schFilter, 'id', true),
       sbClient.from('notifications_library').select('*').order('created_at', { ascending: false }),
-      fetchAllRows('student_registry', schFilter, 'id', true),
       sbClient.from('portal_field_config').select('*')
     ]);
 
@@ -558,7 +588,7 @@ async function syncFromSupabase() {
       toast('Supabase load warning: ' + tblErrors.map(([n, e]) => `${n}: ${e.message}`).join(' | '), 'error');
     }
 
-    if (stfRes.data) {
+    if (!stfRes.error && Array.isArray(stfRes.data)) {
       state.staff = stfRes.data.map(r => ({
         id: r.id, personal_no: r.personal_no || '',
         school_id: resolveSchoolId(r.school_id, r.emis_code),
@@ -579,6 +609,9 @@ async function syncFromSupabase() {
         mode_of_appointment: r.mode_of_appointment || 'Open',
         portal_password: r.portal_password || '',
         portal_password_updated_at: r.portal_password_updated_at || '',
+        inter_district_transfer: r.inter_district_transfer || (r.custom_fields && r.custom_fields.__inter_district_transfer) || 'No',
+        transfer_from_district: r.transfer_from_district || (r.custom_fields && r.custom_fields.__transfer_from_district) || '',
+        district_joining_date: r.district_joining_date || (r.custom_fields && r.custom_fields.__district_joining_date) || '',
         assigned_classes: Array.isArray(r.assigned_classes) ? r.assigned_classes : [],
         custom_fields: r.custom_fields || {}
       }));
@@ -639,7 +672,7 @@ async function syncFromSupabase() {
       }));
     }
 
-    if (stuRes && stuRes.data) {
+    if (stuRes && !stuRes.error && Array.isArray(stuRes.data)) {
       state.students = stuRes.data.map(s => {
         const legacyMarks = {
           physics: s.marks_physics ?? null,
@@ -716,7 +749,7 @@ async function syncFromSupabase() {
       }));
     }
 
-    if (regRes && regRes.data) {
+    if (regRes && !regRes.error && Array.isArray(regRes.data)) {
       state.studentRegistry = regRes.data.map(r => ({
         id: r.id,
         school_id: resolveSchoolId(r.school_id, r.emis_code),
@@ -1811,10 +1844,10 @@ async function attemptLogin(u, p, forceDemo = false, confirmPass = '') {
       toast('Portal password created & synced to DEO (SE) Office!');
     } else {
       if (!pass) {
-        return { ok: false, msg: 'Please enter your school portal password. Forgot password? Contact DEO (SE) Muzaffargarh.' };
+        return { ok: false, msg: 'Please enter your school portal password. Forgot password? Contact DEO (SE) Office Cell No: 0341-6198644 (WhatsApp).' };
       }
       if (pass !== savedPass) {
-        return { ok: false, msg: 'Incorrect password. If you forgot your password, please contact DEO (SE) Muzaffargarh.' };
+        return { ok: false, msg: 'Incorrect password. Forgot password? Contact DEO (SE) Office Cell No: 0341-6198644 (WhatsApp).' };
       }
     }
 
@@ -1857,10 +1890,10 @@ async function attemptLogin(u, p, forceDemo = false, confirmPass = '') {
       toast('Staff password created & saved!');
     } else {
       if (!pass) {
-        return { ok: false, msg: 'Please enter your staff password. Forgot password? Contact your School Head or DEO (SE) Muzaffargarh.' };
+        return { ok: false, msg: 'Please enter your staff password. Forgot password? Contact your School Head or DEO (SE) Office Cell No: 0341-6198644 (WhatsApp).' };
       }
       if (pass !== savedPass) {
-        return { ok: false, msg: 'Incorrect password. If you forgot your password, ask your School Head or DEO (SE) to check/reset it in Staff Portal Passwords.' };
+        return { ok: false, msg: 'Incorrect password. Forgot password? Contact your School Head or DEO (SE) Office Cell No: 0341-6198644 (WhatsApp).' };
       }
     }
 
@@ -1940,8 +1973,8 @@ function refreshRoleSidebarVisibility() {
   const schoolHasSti = role === 'school' ? getVisibleStaff().some(s => s.group === 'STI') : false;
 
   const allowedByRole = {
-    deo: ['dashboard', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'reports', 'settings'],
-    school: ['dashboard', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', 'reports'],
+    deo: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'reports', 'settings'],
+    school: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', 'reports'],
     staff: ['myprofile', 'notifications', ...(hasAssignedClasses ? ['registry', 'students'] : []), ...(isSti ? ['stileave'] : [])]
   };
   const allowed = new Set(allowedByRole[role] || allowedByRole.deo);
@@ -1985,6 +2018,8 @@ function enterApp(isRestore = false) {
 
   const chgPassBtn = document.getElementById('change-pass-btn');
   if (chgPassBtn) chgPassBtn.classList.toggle('hidden', session.role === 'deo');
+  const gsWrap = document.getElementById('global-search-wrap');
+  if (gsWrap) gsWrap.classList.toggle('hidden', session.role === 'staff');
   const topNoticeBtn = document.getElementById('topbar-notice-btn');
   if (topNoticeBtn) { topNoticeBtn.classList.toggle('hidden', session.role !== 'deo'); topNoticeBtn.classList.toggle('sm:inline-flex', session.role === 'deo'); }
 
@@ -2068,6 +2103,7 @@ function navigateTo(nav) {
 
   const titles = {
     dashboard: ['Dashboard & Notice Board', 'District Overview, Smart Alerts & DEO (SE) Official Notices'],
+    datahealth: ['Data Health & Completeness Center', 'Live 0–100% Data Scorecard, Missing Field Audits & School 360° Profile Sheets'],
     myprofile: ['My Staff Profile', 'View & Update Your Personal Service Record & Download Profile PDF'],
     schools: ['Schools Module', 'Manage School Profiles, Infrastructure, Classrooms & Toilets'],
     staff: ['Staff Directory', 'Teaching, Non-Teaching & STI Records, Class Assignments & Staff Portal Passwords'],
@@ -2091,6 +2127,7 @@ function navigateTo(nav) {
   charts = {};
 
   if (nav === 'dashboard') renderDashboard();
+  else if (nav === 'datahealth' && typeof renderDataHealth === 'function') renderDataHealth();
   else if (nav === 'myprofile') renderMyStaffProfile();
   else if (nav === 'schools') renderSchools();
   else if (nav === 'staff') renderStaff();
@@ -2145,6 +2182,9 @@ const PORTAL_BUILTIN_FIELDS = {
     { key: 'iban', label: 'IBAN (24 Digits)' },
     { key: 'ddo_code', label: 'DDO Code (From School)' },
     { key: 'mode_of_appointment', label: 'Mode of Appointment' },
+    { key: 'inter_district_transfer', label: 'Inter-District Transfer' },
+    { key: 'transfer_from_district', label: 'Transfer From District' },
+    { key: 'district_joining_date', label: 'Date of Joining in District Muzaffargarh' },
     { key: 'address', label: 'Present Home Address' }
   ],
   registry: [
@@ -2505,4 +2545,161 @@ function openFieldManagerModal(mod = 'staff') {
     });
   }
   draw();
+}
+
+// ============================================================================
+// GLOBAL INSTANT SEARCH (TOP BAR — SCHOOLS, STAFF, SIS & MOCK STUDENTS) v2.5
+// ============================================================================
+function initGlobalInstantSearch() {
+  const wrap = document.getElementById('global-search-wrap');
+  const inp = document.getElementById('global-search-input');
+  const box = document.getElementById('global-search-results');
+  if (!inp || !box) return;
+
+  let timer = null;
+  function hideBox() { box.classList.add('hidden'); }
+
+  function renderResults(rawQ) {
+    const q = String(rawQ || '').trim().toLowerCase();
+    if (q.length < 2) { hideBox(); return; }
+    if (!session || session.role === 'staff') { hideBox(); return; }
+
+    const visSchools = getVisibleSchools();
+    const visStaff = getVisibleStaff();
+    const visReg = typeof getVisibleRegistryStudents === 'function'
+      ? getVisibleRegistryStudents()
+      : (state.studentRegistry || []).filter(r => session.role === 'deo' || r.school_id === session.school_id);
+    const visMock = (state.students || []).filter(s => session.role === 'deo' || s.school_id === session.school_id);
+
+    const schHits = visSchools.filter(s =>
+      (s.emis_code || '').toLowerCase().includes(q) ||
+      (s.school_name || '').toLowerCase().includes(q) ||
+      (s.head_name || '').toLowerCase().includes(q) ||
+      (s.ddo_code || '').toLowerCase().includes(q)
+    ).slice(0, 5);
+
+    const stfHits = visStaff.filter(st =>
+      (st.name || '').toLowerCase().includes(q) ||
+      (st.cnic || '').toLowerCase().includes(q) ||
+      (st.personal_no || '').toLowerCase().includes(q) ||
+      (st.cell_no || '').toLowerCase().includes(q) ||
+      (st.designation || '').toLowerCase().includes(q)
+    ).slice(0, 6);
+
+    const regHits = visReg.filter(r =>
+      (r.student_name || '').toLowerCase().includes(q) ||
+      (r.father_name || '').toLowerCase().includes(q) ||
+      (r.enrl_no || '').toLowerCase().includes(q) ||
+      (r.form_b || '').toLowerCase().includes(q) ||
+      (r.parent_phone || '').toLowerCase().includes(q)
+    ).slice(0, 6);
+
+    const mockHits = visMock.filter(m =>
+      (m.student_name || '').toLowerCase().includes(q) ||
+      (m.father_name || '').toLowerCase().includes(q) ||
+      (m.roll_no || '').toLowerCase().includes(q) ||
+      (m.b_form || '').toLowerCase().includes(q)
+    ).slice(0, 4);
+
+    const total = schHits.length + stfHits.length + regHits.length + mockHits.length;
+    if (total === 0) {
+      box.innerHTML = `<div class="p-4 text-center text-xs text-slate-500">No matches found for "<strong>${escapeHtml(rawQ)}</strong>"</div>`;
+      box.classList.remove('hidden');
+      return;
+    }
+
+    let html = '';
+    if (schHits.length) {
+      html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">Schools (${schHits.length})</div>`;
+      html += schHits.map(s => `
+        <button type="button" data-gs-school="${s.id}" class="w-full text-left px-3 py-2 hover:bg-emerald-50 flex items-center justify-between gap-2 border-b border-slate-100 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 truncate">${escapeHtml(s.school_name)}</div>
+            <div class="text-[10px] text-slate-500 truncate">EMIS: ${escapeHtml(s.emis_code)} • Head: ${escapeHtml(s.head_name || '-')}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold shrink-0">360° Sheet</span>
+        </button>
+      `).join('');
+    }
+    if (stfHits.length) {
+      html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">Staff Directory (${stfHits.length})</div>`;
+      html += stfHits.map(st => {
+        const sch = getSchoolById(st.school_id);
+        return `
+          <button type="button" data-gs-staff="${st.id}" class="w-full text-left px-3 py-2 hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-slate-100 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${escapeHtml(st.name)} <span class="font-normal text-slate-500">(${escapeHtml(st.designation || st.group)})</span></div>
+              <div class="text-[10px] text-slate-500 truncate">CNIC: ${escapeHtml(st.cnic || '-')} • ${escapeHtml(sch?.school_name || '')}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">Open Staff</span>
+          </button>
+        `;
+      }).join('');
+    }
+    if (regHits.length) {
+      html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">Student Registry — SIS (${regHits.length})</div>`;
+      html += regHits.map(r => {
+        const sch = getSchoolById(r.school_id);
+        return `
+          <button type="button" data-gs-reg="${r.id}" class="w-full text-left px-3 py-2 hover:bg-teal-50 flex items-center justify-between gap-2 border-b border-slate-100 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${escapeHtml(r.student_name)} <span class="font-normal text-slate-500">s/d/o ${escapeHtml(r.father_name || '-')}</span></div>
+              <div class="text-[10px] text-slate-500 truncate">Class ${escapeHtml(r.class_name || '-')} • Enrl: ${escapeHtml(r.enrl_no || '-')} • ${escapeHtml(sch?.school_name || '')}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold shrink-0">Edit SIS</span>
+          </button>
+        `;
+      }).join('');
+    }
+    if (mockHits.length) {
+      html += `<div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">Mock Exam Results (${mockHits.length})</div>`;
+      html += mockHits.map(m => {
+        const sch = getSchoolById(m.school_id);
+        return `
+          <button type="button" data-gs-mock="${m.id}" class="w-full text-left px-3 py-2 hover:bg-amber-50 flex items-center justify-between gap-2 border-b border-slate-100 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${escapeHtml(m.student_name)} <span class="font-normal text-slate-500">(Roll: ${escapeHtml(m.roll_no || '-')})</span></div>
+              <div class="text-[10px] text-slate-500 truncate">${escapeHtml(m.class_name || '')} ${escapeHtml(m.exam_phase || '')} • ${escapeHtml(sch?.school_name || '')}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">Mock Exam</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    box.innerHTML = html;
+    box.classList.remove('hidden');
+
+    box.querySelectorAll('[data-gs-school]').forEach(btn => btn.addEventListener('click', () => {
+      hideBox(); inp.value = '';
+      if (typeof openSchool360Modal === 'function') openSchool360Modal(btn.dataset.gsSchool);
+      else navigateTo('schools');
+    }));
+    box.querySelectorAll('[data-gs-staff]').forEach(btn => btn.addEventListener('click', () => {
+      hideBox(); inp.value = '';
+      if (typeof openStaffModal === 'function') openStaffModal(btn.dataset.gsStaff);
+      else navigateTo('staff');
+    }));
+    box.querySelectorAll('[data-gs-reg]').forEach(btn => btn.addEventListener('click', () => {
+      hideBox(); inp.value = '';
+      if (typeof openRegistryStudentModal === 'function') openRegistryStudentModal(btn.dataset.gsReg);
+      else navigateTo('registry');
+    }));
+    box.querySelectorAll('[data-gs-mock]').forEach(btn => btn.addEventListener('click', () => {
+      hideBox(); inp.value = '';
+      const rec = (state.students || []).find(x => x.id === btn.dataset.gsMock);
+      navigateTo('students');
+      if (rec && typeof openStudentModal === 'function') setTimeout(() => openStudentModal(rec.id), 120);
+    }));
+  }
+
+  inp.addEventListener('input', e => {
+    clearTimeout(timer);
+    timer = setTimeout(() => renderResults(e.target.value), 140);
+  });
+  inp.addEventListener('focus', () => { if (inp.value.trim().length >= 2) renderResults(inp.value); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Escape') { hideBox(); inp.blur(); } });
+  document.addEventListener('click', e => {
+    if (wrap && !wrap.contains(e.target)) hideBox();
+  });
 }

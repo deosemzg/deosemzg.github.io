@@ -17,7 +17,11 @@ window.addEventListener('DOMContentLoaded', async () => {
       // Enter app immediately so refresh never flashes login screen, then sync live data in background
       enterApp(true);
       if (initSupabase()) {
-        const ok = await syncFromSupabase();
+        let ok = await syncFromSupabase();
+        if (!ok && navigator.onLine) {
+          await new Promise(r => setTimeout(r, 1800));
+          ok = await syncFromSupabase();
+        }
         if (ok) {
           isLiveMode = true;
           saveSession();
@@ -99,7 +103,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         passLabel.textContent = 'School Portal Password *';
         passInp.placeholder = 'Enter your school portal password';
         confirmWrap.classList.add('hidden');
-        hintText.textContent = 'Forgot your password? Contact DEO (SE) Muzaffargarh.';
+        hintText.textContent = 'Forgot password? Contact DEO (SE) Office: 0341-6198644 (WhatsApp).';
         submitBtn.textContent = 'Sign In to Portal';
       }
       return;
@@ -131,7 +135,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         passLabel.textContent = 'Staff Portal Password *';
         passInp.placeholder = 'Enter your personal staff password';
         confirmWrap.classList.add('hidden');
-        hintText.textContent = 'Forgot your password? Contact your School Head or DEO (SE) Muzaffargarh.';
+        hintText.textContent = 'Forgot password? Contact School Head or DEO (SE) Office: 0341-6198644 (WhatsApp).';
         submitBtn.textContent = 'Sign In as Staff';
       }
       return;
@@ -212,7 +216,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('login-pass-label').textContent = res.isStaff ? 'Create Your Staff Password *' : 'Create New School Password *';
         document.getElementById('login-submit-btn').textContent = 'Set Password & Sign In';
       }
-      err.textContent = (res && res.msg) || 'Invalid credentials. Contact your School Head or DEO (SE) Muzaffargarh if you forgot your password.';
+      err.textContent = (res && res.msg) || 'Invalid credentials. Contact DEO (SE) Office Cell No: 0341-6198644 (WhatsApp) for Password.';
       err.classList.remove('hidden');
     } else {
       err.classList.add('hidden');
@@ -268,4 +272,31 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('modal-close-btn').addEventListener('click', closeModal);
   document.getElementById('topbar-notice-btn')?.addEventListener('click', openNoticeModal);
+
+  // Initialize Global Instant Search (v2.5)
+  if (typeof initGlobalInstantSearch === 'function') initGlobalInstantSearch();
+
+  // PWA Service Worker & Install App Prompt (v2.5)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  let deferredInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+  });
+  async function handlePwaInstallClick() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (choice && choice.outcome === 'accepted') toast('DEA (SE) Muzaffargarh App installed ✓', 'success');
+    } else if (window.matchMedia('(display-mode: standalone)').matches) {
+      toast('DEA (SE) App is already installed on your device ✓', 'info');
+    } else {
+      toast('To install: Open browser menu (⋮ or Share) and tap "Add to Home Screen" / "Install App".', 'info');
+    }
+  }
+  document.getElementById('pwa-install-btn-login')?.addEventListener('click', handlePwaInstallClick);
+  document.getElementById('pwa-install-btn-sidebar')?.addEventListener('click', handlePwaInstallClick);
 });

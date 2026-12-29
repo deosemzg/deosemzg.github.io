@@ -215,6 +215,7 @@ function renderSchools(searchQuery = '', passFilter = 'All') {
           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${s.boundary_wall ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}">Wall: ${s.boundary_wall ? 'Yes' : 'No'}</span>
         </td>
         <td class="px-3 py-2.5 text-right whitespace-nowrap">
+          <button type="button" onclick="openSchool360Modal('${s.id}')" class="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 font-bold mr-1 transition" title="Open School 360° Executive Profile Sheet">360°</button>
           <button data-edit-school="${s.id}" class="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-semibold mr-1">Edit</button>
           ${session.role === 'deo' ? `<button data-del-school="${s.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>` : ''}
         </td>

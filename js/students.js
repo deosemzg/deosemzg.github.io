@@ -636,9 +636,9 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
               </select>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button id="stu-def-wa" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold" title="Copy Pending Schools for WhatsApp">WhatsApp Defaulters</button>
-              <button id="stu-def-pdf" class="px-3 py-2 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold">Defaulter PDF</button>
-              <button id="stu-def-xlsx" class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">Defaulter Excel</button>
+              <button id="stu-def-wa" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold" title="Copy Filtered Schools for WhatsApp">${deoStatusFilter==='All'||deoStatusFilter==='Pending' ? 'WhatsApp Defaulters' : 'WhatsApp ' + escapeHtml(deoStatusFilter)}</button>
+              <button id="stu-def-pdf" class="px-3 py-2 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold">${deoStatusFilter==='All'||deoStatusFilter==='Pending' ? 'Defaulter PDF' : escapeHtml(deoStatusFilter) + ' PDF'}</button>
+              <button id="stu-def-xlsx" class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">${deoStatusFilter==='All'||deoStatusFilter==='Pending' ? 'Defaulter Excel' : escapeHtml(deoStatusFilter) + ' Excel'}</button>
               <button id="stu-status-excel" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5">
                 <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Status Excel
               </button>
@@ -677,12 +677,66 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
       renderStudents('', 'All', 'All', 1, 'All');
     }));
     document.getElementById('stu-sync-phases-btn')?.addEventListener('click', syncAllTenthPhases);
-    const pendingSchoolsOnly = schoolStatusRows.filter(r => r.status === 'Pending').map(r => r.sch);
-    const defTitle = `Mock ${studentActivePhase} (${studentActiveClass} Class)`;
-    const defFile = `Mock_${studentActivePhase.replace(/\s+/g,'_')}_${studentActiveClass}_Defaulters`;
-    document.getElementById('stu-def-wa')?.addEventListener('click', () => copyDefaultersWhatsApp(defTitle, pendingSchoolsOnly));
-    document.getElementById('stu-def-pdf')?.addEventListener('click', () => exportDefaultersPDF(defTitle, pendingSchoolsOnly, defFile));
-    document.getElementById('stu-def-xlsx')?.addEventListener('click', () => exportDefaultersExcel(defTitle, pendingSchoolsOnly, defFile));
+    const isDefaultPendingMode = (deoStatusFilter === 'All' || deoStatusFilter === 'Pending');
+    const targetExportRows = isDefaultPendingMode
+      ? schoolStatusRows.filter(r => r.status === 'Pending')
+      : filteredSchools;
+    const targetSchoolsList = targetExportRows.map(r => r.sch);
+    const statusSlug = isDefaultPendingMode ? 'Defaulters' : deoStatusFilter.replace(/\s+/g, '_');
+    const listLabel = isDefaultPendingMode ? 'Pending / Defaulter Schools' : `${deoStatusFilter} Schools`;
+    const defTitle = `Mock ${studentActivePhase} (${studentActiveClass} Class) — ${listLabel}`;
+    const defFile = `Mock_${studentActivePhase.replace(/\s+/g,'_')}_${studentActiveClass}_${statusSlug}`;
+
+    document.getElementById('stu-def-wa')?.addEventListener('click', () => {
+      if (isDefaultPendingMode) {
+        copyDefaultersWhatsApp(`Mock ${studentActivePhase} (${studentActiveClass} Class)`, targetSchoolsList);
+      } else {
+        if (!targetExportRows.length) return toast(`No ${deoStatusFilter} schools found to copy.`, 'info');
+        const lines = targetExportRows.map((r, i) =>
+          `${i + 1}. ${r.sch.emis_code} - ${r.sch.school_name} (${r.sch.head_name || 'Head'}, ${r.sch.head_phone_whatsapp || '-'}) — Enrolled: ${r.enrolled}, Complete: ${r.complete}, Partial: ${r.partial}`
+        );
+        const msg = `*OFFICE OF THE DEO (SE) MUZAFFARGARH*\n*${defTitle}*\nTotal Schools: ${targetExportRows.length}\n\n${lines.join('\n')}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(msg).then(() => toast(`Copied ${targetExportRows.length} ${deoStatusFilter} school(s) for WhatsApp ✓`));
+        } else {
+          toast(`Prepared ${targetExportRows.length} ${deoStatusFilter} school(s).`, 'info');
+        }
+      }
+    });
+    document.getElementById('stu-def-pdf')?.addEventListener('click', () => {
+      if (isDefaultPendingMode) {
+        exportDefaultersPDF(`Mock ${studentActivePhase} (${studentActiveClass} Class)`, targetSchoolsList, defFile);
+      } else {
+        if (!targetExportRows.length) return toast(`No ${deoStatusFilter} schools found to export.`, 'info');
+        const headers = ['Sr.', 'EMIS', 'School Name', 'Head Name', 'WhatsApp', 'Enrolled', 'Complete', 'Partial', 'Pass', 'Fail', 'Status'];
+        const body = targetExportRows.map((r, i) => [
+          String(i + 1), r.sch.emis_code, r.sch.school_name, r.sch.head_name || '-', r.sch.head_phone_whatsapp || '-',
+          String(r.enrolled), String(r.complete), String(r.partial), String(r.pass), String(r.fail), r.status
+        ]);
+        exportToPDF(defTitle, headers, body, defFile);
+      }
+    });
+    document.getElementById('stu-def-xlsx')?.addEventListener('click', () => {
+      if (isDefaultPendingMode) {
+        exportDefaultersExcel(`Mock ${studentActivePhase} (${studentActiveClass} Class)`, targetSchoolsList, defFile);
+      } else {
+        if (!targetExportRows.length) return toast(`No ${deoStatusFilter} schools found to export.`, 'info');
+        const data = targetExportRows.map((r, i) => ({
+          'Sr.': i + 1,
+          'EMIS Code': r.sch.emis_code,
+          'School Name': r.sch.school_name,
+          'Head Name': r.sch.head_name || '',
+          'Head Phone': r.sch.head_phone_whatsapp || '',
+          'Enrolled': r.enrolled,
+          'Complete Results': r.complete,
+          'Partial / In Progress': r.partial,
+          'Passed': r.pass,
+          'Failed / Absent': r.fail,
+          'Status': r.status
+        }));
+        exportToExcel(defFile, data);
+      }
+    });
     document.getElementById('stu-tab-list').addEventListener('click', () => { studentDeoTab = 'students'; renderStudents('', 'All', 'All', 1); });
     document.getElementById('stu-deo-search').addEventListener('input', e => {
       const val = e.target.value, pos = e.target.selectionStart;

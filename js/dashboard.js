@@ -120,69 +120,69 @@ function renderDashboard() {
             <span class="text-xs font-semibold text-slate-500 uppercase">Registered Schools</span>
             <span class="p-2 rounded-lg bg-emerald-50 text-emerald-700"><i data-lucide="school" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${schools.length} <span class="text-xs font-medium text-slate-400">${session.role === 'deo' ? '/ 124 Target' : 'Active'}</span></div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${schools.length}">0</span> <span class="text-xs font-medium text-slate-400">${session.role === 'deo' ? '/ 124 Target' : 'Active'}</span></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Total Staff</span>
             <span class="p-2 rounded-lg bg-blue-50 text-blue-700"><i data-lucide="users" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${staff.length}</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Teaching: ${staff.filter(s=>s.group==='Teaching').length} | Non-Teaching: ${staff.filter(s=>s.group==='Non-Teaching').length} | STI: ${staff.filter(s=>s.group==='STI').length}</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${staff.length}">0</span></div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Teaching: <strong data-countup="${staff.filter(s=>s.group==='Teaching').length}">0</strong> | Non-Teaching: <strong data-countup="${staff.filter(s=>s.group==='Non-Teaching').length}">0</strong> | STI: <strong data-countup="${staff.filter(s=>s.group==='STI').length}">0</strong></div>
         </div>
         <div id="dash-go-students" class="glass-surface rounded-xl p-4 shadow-sm cursor-pointer hover:ring-2 hover:ring-emerald-500 transition" title="Open Student Registry (SIS)">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Total Students (SIS)</span>
             <span class="p-2 rounded-lg bg-emerald-50 text-emerald-700"><i data-lucide="graduation-cap" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${regStudents.length.toLocaleString()}</div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Boys: <strong>${regBoys.toLocaleString()}</strong> | Girls: <strong>${regGirls.toLocaleString()}</strong> | Mock: <strong>${mockStudents.length.toLocaleString()}</strong></div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${regStudents.length}">0</span></div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Boys: <strong data-countup="${regBoys}">0</strong> | Girls: <strong data-countup="${regGirls}">0</strong> | Mock: <strong data-countup="${mockStudents.length}">0</strong></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Vacant Posts</span>
             <span class="p-2 rounded-lg bg-amber-50 text-amber-700"><i data-lucide="briefcase" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${totalVacant} <span class="text-xs font-medium text-slate-400">/ ${totalSanctioned} Sanctioned</span></div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${totalVacant}">0</span> <span class="text-xs font-medium text-slate-400">/ <span data-countup="${totalSanctioned}">0</span> Sanctioned</span></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Accounts Closing</span>
             <span class="p-2 rounded-lg bg-emerald-50 text-emerald-700"><i data-lucide="wallet" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-emerald-800 mt-2">${formatPKR(totalBalance)}</div>
+          <div class="text-2xl font-extrabold text-emerald-800 mt-2"><span data-countup="${Math.round(totalBalance)}" data-countup-pkr="1">Rs. 0</span></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Classrooms Status</span>
             <span class="p-2 rounded-lg bg-teal-50 text-teal-700"><i data-lucide="door-open" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${schools.reduce((s,x)=>s+Number(x.functional_classrooms),0)} <span class="text-xs font-medium text-slate-400">Functional</span></div>
-          <div class="text-[11px] text-rose-600 mt-0.5">Dangerous / Non-Func: ${schools.reduce((s,x)=>s+Number(x.non_functional_classrooms),0)}</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${schools.reduce((s,x)=>s+Number(x.functional_classrooms),0)}">0</span> <span class="text-xs font-medium text-slate-400">Functional</span></div>
+          <div class="text-[11px] text-rose-600 mt-0.5">Dangerous / Non-Func: <strong data-countup="${schools.reduce((s,x)=>s+Number(x.non_functional_classrooms),0)}">0</strong></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Toilets Status</span>
             <span class="p-2 rounded-lg bg-cyan-50 text-cyan-700"><i data-lucide="droplets" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${schools.reduce((s,x)=>s+Number(x.functional_toilets),0)} <span class="text-xs font-medium text-slate-400">Functional</span></div>
-          <div class="text-[11px] text-rose-600 mt-0.5">Non-Functional: ${schools.reduce((s,x)=>s+Number(x.non_functional_toilets),0)}</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${schools.reduce((s,x)=>s+Number(x.functional_toilets),0)}">0</span> <span class="text-xs font-medium text-slate-400">Functional</span></div>
+          <div class="text-[11px] text-rose-600 mt-0.5">Non-Functional: <strong data-countup="${schools.reduce((s,x)=>s+Number(x.non_functional_toilets),0)}">0</strong></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Notifications &amp; STI Leaves</span>
             <span class="p-2 rounded-lg bg-indigo-50 text-indigo-700"><i data-lucide="bell-ring" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-sm font-bold text-slate-900 mt-2">Circulars: ${(state.notificationsLibrary || []).length}</div>
-          <div class="text-[11px] text-amber-700 mt-0.5">Pending STI C-Leaves: <strong>${pendingStiLeaves}</strong></div>
+          <div class="text-sm font-bold text-slate-900 mt-2">Circulars: <span data-countup="${(state.notificationsLibrary || []).length}">0</span></div>
+          <div class="text-[11px] text-amber-700 mt-0.5">Pending STI C-Leaves: <strong data-countup="${pendingStiLeaves}">0</strong></div>
         </div>
         <div class="glass-surface rounded-xl p-4 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-slate-500 uppercase">Custom Collections</span>
             <span class="p-2 rounded-lg bg-purple-50 text-purple-700"><i data-lucide="clipboard-list" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-2">${state.customModules.length} <span class="text-xs font-medium text-slate-400">Active</span></div>
-          <div class="text-[11px] text-slate-500 mt-0.5">Total Submissions: ${state.customSubmissions.length}</div>
+          <div class="text-2xl font-extrabold text-slate-900 mt-2"><span data-countup="${state.customModules.length}">0</span> <span class="text-xs font-medium text-slate-400">Active</span></div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Total Submissions: <strong data-countup="${state.customSubmissions.length}">0</strong></div>
         </div>
       </div>
 
@@ -194,6 +194,7 @@ function renderDashboard() {
             <h3 class="text-sm font-bold text-slate-900">Smart Administrative Alerts</h3>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="dash-go-health" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"><i data-lucide="activity" class="w-3.5 h-3.5"></i> Data Health</button>
             <button id="dash-go-notifs" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-semibold">Notifications Library</button>
             ${session.role === 'deo' ? `<button id="dash-full-backup" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"><i data-lucide="database-backup" class="w-3.5 h-3.5"></i> 1-Click Full Backup</button>` : ''}
           </div>
@@ -372,6 +373,9 @@ function renderDashboard() {
     `, 'max-w-3xl');
   });
 
+  document.getElementById('dash-go-health')?.addEventListener('click', () => navigateTo('datahealth'));
+  animateDashboardCounters();
+
   if (session.role === 'deo') {
     document.getElementById('btn-new-notice')?.addEventListener('click', openNoticeModal);
     document.querySelectorAll('[data-del-notice]').forEach(btn => {
@@ -430,4 +434,23 @@ function openNoticeModal() {
     lucide.createIcons();
     toast('Notice published to all schools');
   });
+}
+
+function animateDashboardCounters() {
+  const els = document.querySelectorAll('#main-content [data-countup]');
+  if (!els.length) return;
+  const duration = 720;
+  const startTime = performance.now();
+  function frame(now) {
+    const progress = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    els.forEach(el => {
+      const target = Number(el.dataset.countup || 0);
+      const isPkr = el.dataset.countupPkr === '1';
+      const current = progress >= 1 ? target : Math.round(target * eased);
+      el.textContent = isPkr ? formatPKR(current) : current.toLocaleString();
+    });
+    if (progress < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }

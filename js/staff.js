@@ -40,7 +40,10 @@ const STAFF_EXPORT_COLS = [
   { label: 'IBAN', get: r => r.iban },
   { label: 'DDO Code', get: r => r.ddo_code },
   { label: 'Home Address', get: r => r.address },
-  { label: 'Mode of Appointment', get: r => r.mode_of_appointment }
+  { label: 'Mode of Appointment', get: r => r.mode_of_appointment },
+  { label: 'Inter-District Transfer', get: r => r.group === 'STI' ? 'No' : (r.inter_district_transfer || 'No') },
+  { label: 'Transfer From District', get: r => r.inter_district_transfer === 'Yes' ? (r.transfer_from_district || '') : '' },
+  { label: 'Date of Joining in District Muzaffargarh', get: r => r.inter_district_transfer === 'Yes' ? formatDateDMY(r.district_joining_date) : '' }
 ];
 
 function getStaffExportCols() {
@@ -53,7 +56,7 @@ function getStaffExportCols() {
     'Present School Date': 'present_school_date', 'Selectee / Promotee': 'channel',
     'Current Post Date': 'current_post_date', 'Cell No': 'cell_no', 'WhatsApp No': 'whatsapp_no',
     'CNIC No': 'cnic', 'Email': 'email', 'GP Fund No': 'gp_fund_no', 'Salary Bank': 'bank_name',
-    'IBAN': 'iban', 'DDO Code': 'ddo_code', 'Home Address': 'address', 'Mode of Appointment': 'mode_of_appointment'
+    'IBAN': 'iban', 'DDO Code': 'ddo_code', 'Home Address': 'address', 'Mode of Appointment': 'mode_of_appointment', 'Inter-District Transfer': 'inter_district_transfer', 'Transfer From District': 'transfer_from_district', 'Date of Joining in District Muzaffargarh': 'district_joining_date'
   };
   const base = STAFF_EXPORT_COLS.map(c => ({
     ...c,
@@ -315,7 +318,7 @@ function openStaffModal(staffId) {
     govt_entry_date: '', first_sed_as: 'EST (Sci)', employment_type: 'Regular', contract_start: '', contract_end: '',
     regular_date: '', present_school_date: '', channel: 'Selectee', promo_date: '', promo_school: '',
     current_post_date: '', cell_no: '', whatsapp_no: '', cnic: '', email: '', gp_fund_no: '',
-    bank_name: PAKISTAN_BANKS[0], iban: '', ddo_code: visSchools[0]?.ddo_code || '', address: '', mode_of_appointment: 'Open'
+    bank_name: PAKISTAN_BANKS[0], iban: '', ddo_code: visSchools[0]?.ddo_code || '', address: '', mode_of_appointment: 'Open', inter_district_transfer: 'No', transfer_from_district: '', district_joining_date: ''
   };
 
   const schoolOpts = visSchools.map(s => `<option value="${s.id}" ${r.school_id===s.id?'selected':''}>${escapeHtml(s.school_name)} (${s.emis_code})</option>`).join('');
@@ -502,6 +505,24 @@ function openStaffModal(staffId) {
           <option ${r.mode_of_appointment==='17-A Rule'?'selected':''}>17-A Rule</option>
         </select>
       </div>
+      <div id="wrap-inter-dist" data-field-wrap="inter_district_transfer" class="${r.group==='STI'?'hidden':''}">
+        <label data-field-label="inter_district_transfer" class="block font-semibold text-slate-600 mb-1">Inter-District Transfer?</label>
+        <select id="st-inter-dist" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          <option value="No" ${(r.group==='STI' || (r.inter_district_transfer||'No')!=='Yes')?'selected':''}>No</option>
+          <option value="Yes" ${(r.group!=='STI' && r.inter_district_transfer==='Yes')?'selected':''}>Yes</option>
+        </select>
+      </div>
+      <div id="wrap-transfer-dist" data-field-wrap="transfer_from_district" class="hidden">
+        <label data-field-label="transfer_from_district" class="block font-semibold text-slate-600 mb-1">Previous District (Punjab) *</label>
+        <select id="st-transfer-dist" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+          <option value="">-- Select Punjab District --</option>
+          ${ALL_PUNJAB_DISTRICTS.map(d => `<option value="${d}" ${r.transfer_from_district===d?'selected':''}>${d}</option>`).join('')}
+        </select>
+      </div>
+      <div id="wrap-dist-join-date" data-field-wrap="district_joining_date" class="hidden">
+        <label data-field-label="district_joining_date" class="block font-semibold text-slate-600 mb-1">Date of Joining in District Muzaffargarh *</label>
+        <input id="st-dist-join-date" type="date" value="${escapeHtml(r.district_joining_date || '')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
       <div data-field-wrap="address" class="sm:col-span-2 lg:col-span-3">
         <label data-field-label="address" class="block font-semibold text-slate-600 mb-1">Present Home Address</label>
         <input id="st-addr" value="${escapeHtml(r.address)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
@@ -521,7 +542,7 @@ function openStaffModal(staffId) {
   `);
 
   const deoStaffCfKeys = new Set((getModuleFieldConfig('staff').custom || []).map(x => x.key));
-  let stfCustomFields = Object.entries(r.custom_fields || {}).filter(([k]) => !deoStaffCfKeys.has(k)).map(([k, v]) => ({ k, v }));
+  let stfCustomFields = Object.entries(r.custom_fields || {}).filter(([k]) => !deoStaffCfKeys.has(k) && !k.startsWith('__')).map(([k, v]) => ({ k, v }));
   function renderStfCF() {
     document.getElementById('st-cf-list').innerHTML = stfCustomFields.map((cf, i) => `
       <div class="flex gap-2">
@@ -575,12 +596,32 @@ function openStaffModal(staffId) {
     document.getElementById('wrap-contract-end').classList.toggle('hidden', !isContract);
     document.getElementById('wrap-reg-date').classList.toggle('hidden', isContract);
     document.getElementById('wrap-gp-fund').classList.toggle('hidden', isContract || grp === 'STI');
+    syncInterDistrictTransfer();
+  }
+  function syncInterDistrictTransfer() {
+    const grp = document.getElementById('st-group')?.value || 'Teaching';
+    const wIdt = document.getElementById('wrap-inter-dist');
+    const idtSel = document.getElementById('st-inter-dist');
+    const wDist = document.getElementById('wrap-transfer-dist');
+    const wDate = document.getElementById('wrap-dist-join-date');
+    if (!idtSel) return;
+    const isSti = grp === 'STI';
+    if (wIdt) wIdt.classList.toggle('hidden', isSti);
+    if (isSti) {
+      idtSel.value = 'No';
+    }
+    const showSub = !isSti && idtSel.value === 'Yes';
+    if (wDist) wDist.classList.toggle('hidden', !showSub);
+    if (wDate) wDate.classList.toggle('hidden', !showSub);
   }
   syncGroupAndContract();
+  document.getElementById('st-inter-dist')?.addEventListener('change', syncInterDistrictTransfer);
   applyBuiltInFieldConfigToForm('staff', document.getElementById('staff-form'), document.getElementById('st-group').value);
+  syncInterDistrictTransfer();
   document.getElementById('st-group').addEventListener('change', () => {
     syncGroupAndContract();
     applyBuiltInFieldConfigToForm('staff', document.getElementById('staff-form'), document.getElementById('st-group').value);
+    syncInterDistrictTransfer();
   });
   document.getElementById('st-emp-type').addEventListener('change', syncGroupAndContract);
 
@@ -693,11 +734,17 @@ function openStaffModal(staffId) {
       ddo_code: document.getElementById('st-ddo').value,
       address: document.getElementById('st-addr').value.trim(),
       mode_of_appointment: document.getElementById('st-mode').value || 'Open',
+      inter_district_transfer: grp === 'STI' ? 'No' : (document.getElementById('st-inter-dist')?.value || 'No'),
+      transfer_from_district: (grp !== 'STI' && document.getElementById('st-inter-dist')?.value === 'Yes') ? (document.getElementById('st-transfer-dist')?.value || '') : '',
+      district_joining_date: (grp !== 'STI' && document.getElementById('st-inter-dist')?.value === 'Yes') ? (document.getElementById('st-dist-join-date')?.value || '') : '',
       portal_password: r.portal_password || '',
       portal_password_updated_at: r.portal_password_updated_at || '',
       assigned_classes: grp === 'Non-Teaching' ? [] : (Array.isArray(r.assigned_classes) ? r.assigned_classes : []),
       custom_fields: collectDeoGlobalCustomFields('staff', document.getElementById('staff-form'), Object.fromEntries(stfCustomFields.filter(x => x.k.trim()).map(x => [x.k.trim(), x.v])))
     };
+    rec.custom_fields.__inter_district_transfer = rec.inter_district_transfer;
+    rec.custom_fields.__transfer_from_district = rec.transfer_from_district;
+    rec.custom_fields.__district_joining_date = rec.district_joining_date;
 
     const schObj = getSchoolById(rec.school_id);
     rec.emis_code = schObj?.emis_code || r.emis_code || '';
@@ -742,6 +789,9 @@ function openStaffModal(staffId) {
       ddo_code: rec.ddo_code || '',
       present_home_address: rec.address || '',
       mode_of_appointment: rec.mode_of_appointment || 'Open',
+      inter_district_transfer: rec.inter_district_transfer || 'No',
+      transfer_from_district: rec.transfer_from_district || null,
+      district_joining_date: rec.district_joining_date || null,
       assigned_classes: rec.assigned_classes,
       custom_fields: rec.custom_fields
     };
@@ -750,12 +800,24 @@ function openStaffModal(staffId) {
     let ok = true;
     if (isLiveMode) {
       ok = await sbWrite('staff', dbPayload);
-      // Fallback without custom_fields if Section 15 SQL hasn't been run yet
+      // Fallback 1: strip Section 17 columns (keeps values inside custom_fields)
       if (!ok && sbClient) {
-        const fallbackPayload = { ...dbPayload };
-        delete fallbackPayload.custom_fields;
-        if (!fallbackPayload.date_of_birth) fallbackPayload.date_of_birth = '1990-01-01';
-        ok = await sbWrite('staff', fallbackPayload);
+        const fb1 = { ...dbPayload };
+        delete fb1.inter_district_transfer;
+        delete fb1.transfer_from_district;
+        delete fb1.district_joining_date;
+        if (!fb1.date_of_birth) fb1.date_of_birth = '1990-01-01';
+        ok = await sbWrite('staff', fb1);
+      }
+      // Fallback 2: strip custom_fields too if Section 15 SQL hasn't been run yet
+      if (!ok && sbClient) {
+        const fb2 = { ...dbPayload };
+        delete fb2.inter_district_transfer;
+        delete fb2.transfer_from_district;
+        delete fb2.district_joining_date;
+        delete fb2.custom_fields;
+        if (!fb2.date_of_birth) fb2.date_of_birth = '1990-01-01';
+        ok = await sbWrite('staff', fb2);
       }
     }
     if (!ok) {
