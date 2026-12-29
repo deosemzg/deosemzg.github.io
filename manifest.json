@@ -1,0 +1,25 @@
+{
+  "name": "DEA (SE) Muzaffargarh — 124 Schools Portal",
+  "short_name": "DEA SE MZG",
+  "description": "District Education Authority (Secondary Education) Muzaffargarh Official Management Portal for 124 Public Secondary Schools.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#022c22",
+  "theme_color": "#065f46",
+  "icons": [
+    {
+      "src": "./assets/LOGO.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/LOGO.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
