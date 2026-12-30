@@ -9,7 +9,7 @@ const PST_EXCLUDED_EMIS = new Set([
   '32330010', '32330015', '32330020', '32330022', '32330034', '32330059'
 ]);
 
-let pstCertTab = 'staff';          // 'staff' | 'schools'
+let pstCertTab = 'schools';        // 'schools' | 'staff'
 let pstCertStatusFilter = 'All';   // 'All' | 'Pending' | 'Verified'
 let pstCertSchoolFilter = 'All';
 let pstCertSearchTimer = null;
@@ -317,7 +317,7 @@ function openUploadPstCertModal(staffId) {
       const emis = String(sch?.emis_code || st.emis_code || '').trim();
       const driveRes = await uploadPstCertPdfToDrive(selectedFile, emis, st.name);
       const rec = {
-        id: existing ? existing.id : generateUUID(),
+        id: existing ? existing.id : (crypto.randomUUID ? crypto.randomUUID() : ('pst-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8))),
         school_id: st.school_id,
         emis_code: emis,
         staff_id: st.id,
@@ -462,6 +462,8 @@ function renderPstTraining(searchQuery = '') {
 
   const filteredSchools = schoolRows.filter(r => {
     if (pstCertStatusFilter === 'Pending' && r.pending === 0) return false;
+    if (pstCertStatusFilter === 'ZeroUploaded' && r.status !== 'Pending') return false;
+    if (pstCertStatusFilter === 'InProgress' && r.status !== 'In Progress') return false;
     if (pstCertStatusFilter === 'Verified' && r.status !== 'Completed') return false;
     if (!q) return true;
     return (r.sch.school_name || '').toLowerCase().includes(q)
@@ -580,8 +582,8 @@ function renderPstTraining(searchQuery = '') {
 
       ${isDeo ? `
         <div class="flex flex-wrap items-center gap-2">
+          <button id="pst-tab-schools" class="px-4 py-2 rounded-lg ${pstCertTab==='schools'?'bg-emerald-700 text-white shadow-sm':'bg-white/80 border border-slate-300 text-slate-700'} text-xs font-bold">School-Wise PSTs &amp; Status (${eligibleSchools.length})</button>
           <button id="pst-tab-staff" class="px-4 py-2 rounded-lg ${pstCertTab==='staff'?'bg-emerald-700 text-white shadow-sm':'bg-white/80 border border-slate-300 text-slate-700'} text-xs font-bold">Staff-Wise PST / ESE (${totalPsts})</button>
-          <button id="pst-tab-schools" class="px-4 py-2 rounded-lg ${pstCertTab==='schools'?'bg-emerald-700 text-white shadow-sm':'bg-white/80 border border-slate-300 text-slate-700'} text-xs font-bold">School-Wise Compliance (${eligibleSchools.length})</button>
         </div>
       ` : ''}
 
@@ -596,15 +598,27 @@ function renderPstTraining(searchQuery = '') {
               </select>
             ` : ''}
             <select id="pst-status-filter" class="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-semibold">
-              <option value="All" ${pstCertStatusFilter==='All'?'selected':''}>All Status</option>
-              <option value="Pending" ${pstCertStatusFilter==='Pending'?'selected':''}>Pending / Defaulters</option>
-              <option value="Verified" ${pstCertStatusFilter==='Verified'?'selected':''}>Verified / Completed</option>
+              ${isDeo && pstCertTab === 'schools' ? `
+                <option value="All" ${pstCertStatusFilter==='All'?'selected':''}>All Eligible Schools (${eligibleSchools.length})</option>
+                <option value="Pending" ${pstCertStatusFilter==='Pending'?'selected':''}>Schools with Pending PSTs (${pendingSchools})</option>
+                <option value="ZeroUploaded" ${pstCertStatusFilter==='ZeroUploaded'?'selected':''}>0% Pending (No Upload Yet)</option>
+                <option value="InProgress" ${pstCertStatusFilter==='InProgress'?'selected':''}>In Progress / Partial</option>
+                <option value="Verified" ${pstCertStatusFilter==='Verified'?'selected':''}>100% Completed (${completedSchools})</option>
+              ` : `
+                <option value="All" ${pstCertStatusFilter==='All'?'selected':''}>All PST / ESE (${totalPsts})</option>
+                <option value="Pending" ${pstCertStatusFilter==='Pending'?'selected':''}>Pending Defaulters (${pendingPsts})</option>
+                <option value="Verified" ${pstCertStatusFilter==='Verified'?'selected':''}>Verified Only (${verifiedPsts})</option>
+              `}
             </select>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button id="pst-exp-wa" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">WhatsApp Copy</button>
-            <button id="pst-exp-excel" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Excel</button>
-            <button id="pst-exp-pdf" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF</button>
+            ${isDeo && pstCertTab === 'schools' ? `
+              <button id="pst-exp-pend-xlsx" class="px-3 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-1" title="Download Only Schools with Pending PSTs (Excel)"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Pending Excel</button>
+              <button id="pst-exp-pend-pdf" class="px-3 py-2 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold flex items-center gap-1" title="Download Only Schools with Pending PSTs (PDF)"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Pending PDF</button>
+            ` : ''}
+            <button id="pst-exp-excel" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> ${isDeo && pstCertTab === 'schools' ? 'Total Status Excel' : 'Excel'}</button>
+            <button id="pst-exp-pdf" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> ${isDeo && pstCertTab === 'schools' ? 'Total Status PDF' : 'PDF'}</button>
           </div>
         </div>
         ${tableHtml}
@@ -612,8 +626,8 @@ function renderPstTraining(searchQuery = '') {
     </div>
   `;
 
-  document.getElementById('pst-tab-staff')?.addEventListener('click', () => { pstCertTab = 'staff'; renderPstTraining(searchQuery); });
-  document.getElementById('pst-tab-schools')?.addEventListener('click', () => { pstCertTab = 'schools'; renderPstTraining(searchQuery); });
+  document.getElementById('pst-tab-staff')?.addEventListener('click', () => { pstCertTab = 'staff'; pstCertStatusFilter = 'All'; renderPstTraining(searchQuery); });
+  document.getElementById('pst-tab-schools')?.addEventListener('click', () => { pstCertTab = 'schools'; pstCertStatusFilter = 'All'; renderPstTraining(searchQuery); });
   document.getElementById('pst-search')?.addEventListener('input', e => {
     const val = e.target.value, pos = e.target.selectionStart;
     clearTimeout(pstCertSearchTimer);
@@ -647,6 +661,27 @@ function renderPstTraining(searchQuery = '') {
       const msg = `*OFFICE OF THE DEO (SE) MUZAFFARGARH*\n*PST/ESE (BS-14) Training Certificates — Staff-Wise (${pstCertStatusFilter === 'All' ? 'Pending Defaulters' : pstCertStatusFilter})*\nTotal Staff: ${target.length}\n\n${lines.join('\n')}`;
       navigator.clipboard?.writeText(msg).then(() => toast(`Copied ${target.length} PST/ESE record(s) for WhatsApp ✓`));
     }
+  });
+
+  document.getElementById('pst-exp-pend-xlsx')?.addEventListener('click', () => {
+    const pend = schoolRows.filter(r => r.pending > 0);
+    if (!pend.length) return toast('No pending schools found!', 'info');
+    const data = pend.map((r, i) => ({
+      'Sr.': i + 1, 'EMIS Code': r.sch.emis_code, 'School Name': r.sch.school_name,
+      'Head Name': r.sch.head_name || '', 'Head WhatsApp': r.sch.head_phone_whatsapp || '',
+      'Total PST/ESE': r.total, 'Verified': r.verified, 'Pending': r.pending, 'Completion %': r.pct + '%', 'Status': r.status
+    }));
+    exportToExcel('LMS_Certificates_PSTs_Pending_Schools', data);
+  });
+  document.getElementById('pst-exp-pend-pdf')?.addEventListener('click', () => {
+    const pend = schoolRows.filter(r => r.pending > 0);
+    if (!pend.length) return toast('No pending schools found!', 'info');
+    const headers = ['Sr.', 'EMIS', 'School Name', 'Head & WhatsApp', 'Total PST', 'Verified', 'Pending', 'Status'];
+    const body = pend.map((r, i) => [
+      String(i + 1), r.sch.emis_code, r.sch.school_name, `${r.sch.head_name || '-'} (${r.sch.head_phone_whatsapp || '-'})`,
+      String(r.total), String(r.verified), String(r.pending), `${r.status} (${r.pct}%)`
+    ]);
+    exportToPDF(`LMS Certificates (PSTs) — Pending Schools Status (${pend.length})`, headers, body, 'LMS_Certificates_PSTs_Pending_Schools');
   });
 
   document.getElementById('pst-exp-excel')?.addEventListener('click', () => {

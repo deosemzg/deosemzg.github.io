@@ -2219,7 +2219,7 @@ function navigateTo(nav) {
     stileave: ['STI Casual Leave (C-Leave)', 'STI-Only C-Leave Applications, School Head Approvals & Contract Expiry Monitoring'],
     notifications: ['Notifications & Circulars Library', 'Official BISE, SED, CEO & DEO (SE) Notifications with Preview, Download & Seen Tracking'],
     datacollection: ['Data Collection', 'DEO (SE) Custom Data Demands, Proformas, Nil Submissions & 3-in-1 Defaulter Tracking'],
-    psttraining: ['PST / ESE (BS-14) Training Certificates', 'Auto-QR Verified PESRP LMS Completion Certificates & Staff/School-Wise Defaulter Tracking'],
+    psttraining: ['LMS Certificates (PSTs)', 'Auto-QR Verified PESRP LMS Completion Certificates & School/Staff-Wise Defaulter Tracking'],
     reports: ['Reports & Exports', 'Ready-Made & Custom-Column District/School PDF & Excel Reports'],
     settings: ['Portal Settings', 'Custom Saved Dropdowns, Supabase Connection & Full District Backup']
   };
