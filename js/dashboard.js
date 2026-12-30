@@ -439,11 +439,12 @@ function openNoticeModal() {
 function animateDashboardCounters() {
   const els = document.querySelectorAll('#main-content [data-countup]');
   if (!els.length) return;
-  const duration = 720;
+  const duration = 1800; // Smooth, professional slow-roll count-up
   const startTime = performance.now();
   function frame(now) {
     const progress = Math.min(1, (now - startTime) / duration);
-    const eased = 1 - Math.pow(1 - progress, 3);
+    // Ease-out quartic: rolls steadily and slows smoothly before stopping
+    const eased = 1 - Math.pow(1 - progress, 4);
     els.forEach(el => {
       const target = Number(el.dataset.countup || 0);
       const isPkr = el.dataset.countupPkr === '1';

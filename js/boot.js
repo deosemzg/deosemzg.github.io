@@ -14,12 +14,16 @@ window.addEventListener('DOMContentLoaded', async () => {
       currentNav = saved.currentNav || (session.role === 'staff' ? 'myprofile' : 'dashboard');
       lastActivityAt = Date.now();
       saveSession();
-      // Enter app immediately so refresh never flashes login screen, then sync live data in background
+      // Hydrate full IndexedDB cache immediately so refresh NEVER shows empty/truncated data
+      const cached = await idbLoadFullState();
+      if (cached && Array.isArray(cached.schools) && cached.schools.length > 0) {
+        state = Object.assign(getInitialState(), cached);
+      }
       enterApp(true);
       if (initSupabase()) {
         let ok = await syncFromSupabase();
         if (!ok && navigator.onLine) {
-          await new Promise(r => setTimeout(r, 1800));
+          await new Promise(r => setTimeout(r, 1500));
           ok = await syncFromSupabase();
         }
         if (ok) {

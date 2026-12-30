@@ -188,7 +188,8 @@ function calcStudentResult(st) {
     else grade = 'F';
   }
 
-  return { details, subjectCount: subjects.length, obtained, enteredCount, enteredMax, totalMax, overallPct, failedSubjects, absentSubjects, status, grade };
+  const missingSubjects = details.filter(d => d.status === 'Pending').map(d => d.label);
+  return { details, subjectCount: subjects.length, obtained, enteredCount, enteredMax, totalMax, overallPct, failedSubjects, absentSubjects, missingSubjects, status, grade };
 }
 
 let studentPage = 1;
@@ -513,7 +514,7 @@ function openImportStudentsModal() {
   });
 }
 
-function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 'All', page = 1, deoStatusFilter = 'All') {
+function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 'All', page = 1, deoStatusFilter = 'All', resultStatusFilter = 'All') {
   studentPage = page;
   const phaseBarHtml = buildStudentPhaseBarHtml();
   const all = getVisibleStudents().filter(st =>
@@ -581,7 +582,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
           <td class="px-3 py-2.5 text-slate-600">${escapeHtml(row.sch.head_name || '-')}<div class="text-[11px] font-mono text-slate-400">${escapeHtml(row.sch.head_phone_whatsapp || '')}</div></td>
           <td class="px-3 py-2.5 text-center font-extrabold text-slate-900">${row.enrolled}</td>
           <td class="px-3 py-2.5 text-center font-bold text-emerald-700">${row.complete}</td>
-          <td class="px-3 py-2.5 text-center font-bold text-amber-700">${row.partial}</td>
+          <td class="px-3 py-2.5 text-center font-bold text-amber-700">${row.partial > 0 ? `<button data-deo-open-pending="${row.sch.id}" class="px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold underline cursor-pointer" title="View only the ${row.partial} pending student(s) of this school">${row.partial}</button>` : '0'}</td>
           <td class="px-3 py-2.5 text-center text-emerald-700 font-semibold">${row.pass}</td>
           <td class="px-3 py-2.5 text-center text-rose-700 font-semibold">${row.fail}</td>
           <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${row.status}</span></td>
@@ -644,6 +645,12 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
               </button>
               <button id="stu-status-pdf" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5">
                 <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Status PDF
+              </button>
+              <button id="stu-deo-pend-stu-xlsx" class="px-3 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-1.5" title="Export all individual students with missing subjects across filtered schools">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Pending Students Excel
+              </button>
+              <button id="stu-deo-pend-stu-pdf" class="px-3 py-2 rounded-lg bg-rose-800 hover:bg-rose-900 text-white text-xs font-semibold flex items-center gap-1.5" title="Export PDF of individual students with missing subjects">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Pending Students PDF
               </button>
             </div>
           </div>
@@ -774,8 +781,46 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
     });
     document.querySelectorAll('[data-deo-open-sch]').forEach(b => b.addEventListener('click', () => {
       studentDeoTab = 'students';
-      renderStudents('', b.dataset.deoOpenSch, 'All', 1);
+      renderStudents('', b.dataset.deoOpenSch, 'All', 1, 'All', 'All');
     }));
+    document.querySelectorAll('[data-deo-open-pending]').forEach(b => b.addEventListener('click', () => {
+      studentDeoTab = 'students';
+      renderStudents('', b.dataset.deoOpenPending, 'All', 1, 'All', 'Pending');
+    }));
+    const buildDistrictPendingStudents = () => {
+      const allowedSchoolIds = new Set(filteredSchools.map(r => r.sch.id));
+      const schById = new Map(state.schools.map(s => [s.id, s]));
+      return all.filter(st => allowedSchoolIds.has(st.school_id)).map(st => ({ st, res: calcStudentResult(st), sch: schById.get(st.school_id) })).filter(x => x.res.enteredCount < x.res.subjectCount);
+    };
+    document.getElementById('stu-deo-pend-stu-xlsx')?.addEventListener('click', () => {
+      const pList = buildDistrictPendingStudents();
+      if (!pList.length) return toast('No pending/partial students found in the filtered schools!', 'info');
+      const data = pList.map(({ st, res, sch }, i) => ({
+        'Sr.': i + 1,
+        'EMIS Code': sch?.emis_code || st.emis_code || '',
+        'School Name': sch?.school_name || '',
+        'Head Name': sch?.head_name || '',
+        'Roll No': st.roll_no,
+        'Student Name': st.student_name,
+        'Father Name': st.father_name,
+        'Class / Section': `${st.class_name || '10th'}${st.section_name ? ' - ' + st.section_name : ''}`,
+        'Study Group': st.study_group || st.elective_subject || 'Biology',
+        'Subjects Entered': `${res.enteredCount}/${res.subjectCount}`,
+        'Missing Subjects': res.missingSubjects.join(', ')
+      }));
+      exportToExcel(`${studentActiveClass}_Mock_${studentActivePhase.replace(/\s+/g,'_')}_Pending_Students_List`, data);
+    });
+    document.getElementById('stu-deo-pend-stu-pdf')?.addEventListener('click', () => {
+      const pList = buildDistrictPendingStudents();
+      if (!pList.length) return toast('No pending/partial students found in the filtered schools!', 'info');
+      const headers = ['Sr.', 'EMIS', 'School Name', 'Roll No', 'Student & Father', 'Group', 'Entered', 'Missing Subjects'];
+      const body = pList.map(({ st, res, sch }, i) => [
+        String(i + 1), sch?.emis_code || '', sch?.school_name || '', st.roll_no || '-',
+        `${st.student_name} / ${st.father_name}`, st.study_group || st.elective_subject || 'Biology',
+        `${res.enteredCount}/${res.subjectCount}`, res.missingSubjects.join(', ')
+      ]);
+      exportToPDF(`${studentActiveClass} Class Mock ${studentActivePhase} — Pending / Partial Students List (${pList.length})`, headers, body, `${studentActiveClass}_Mock_${studentActivePhase.replace(/\s+/g,'_')}_Pending_Students_List`);
+    });
     lucide.createIcons();
     return;
   }
@@ -795,13 +840,21 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
       || (schoolMap.get(s.school_id) || '').toLowerCase().includes(q);
   });
 
-  let passCount = 0, failCount = 0, progCount = 0;
-  const computed = list.map(s => {
+  let passCount = 0, failCount = 0, progCount = 0, pendingSubCount = 0;
+  const computedAll = list.map(s => {
     const res = calcStudentResult(s);
     if (res.status === 'Pass') passCount++;
     else if (res.status === 'Fail') failCount++;
     else progCount++;
+    if (res.enteredCount < res.subjectCount) pendingSubCount++;
     return { st: s, res };
+  });
+  const computed = computedAll.filter(({ res }) => {
+    if (resultStatusFilter === 'Pending') return res.enteredCount < res.subjectCount;
+    if (resultStatusFilter === 'Complete') return res.enteredCount === res.subjectCount;
+    if (resultStatusFilter === 'Pass') return res.status === 'Pass';
+    if (resultStatusFilter === 'Fail') return res.status === 'Fail';
+    return true;
   });
 
   const totalPages = Math.max(1, Math.ceil(computed.length / STUDENT_PAGE_SIZE));
@@ -833,6 +886,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
         <td class="px-3 py-2.5 text-center whitespace-nowrap">
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${stBadge}">${res.status}</span>
           ${res.failedSubjects.length ? `<div class="text-[10px] text-rose-600 mt-0.5">Fail/A: ${res.failedSubjects.length}</div>` : `<div class="text-[10px] text-slate-400 mt-0.5">${res.enteredCount}/${res.subjectCount} Sub</div>`}
+          ${res.missingSubjects.length ? `<div class="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 mt-1 font-semibold max-w-[160px] whitespace-normal">Missing: ${escapeHtml(res.missingSubjects.join(', '))}</div>` : ''}
         </td>
         <td class="px-3 py-2.5 text-right whitespace-nowrap">
           <button data-stu-card="${st.id}" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold mr-1">Result Card</button>
@@ -886,8 +940,23 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
               <option value="All">All Sections</option>
               ${sectionsSet.map(sec => `<option value="${escapeHtml(sec)}" ${sectionFilter===sec?'selected':''}>Section ${escapeHtml(sec)}</option>`).join('')}
             </select>
+            <select id="stu-result-status-filter" class="px-3 py-2 border border-amber-300 rounded-lg text-xs bg-amber-50/70 font-semibold text-slate-800">
+              <option value="All" ${resultStatusFilter==='All'?'selected':''}>All Students (${computedAll.length})</option>
+              <option value="Pending" ${resultStatusFilter==='Pending'?'selected':''}>Pending / Missing Subjects (${pendingSubCount})</option>
+              <option value="Complete" ${resultStatusFilter==='Complete'?'selected':''}>Complete All Subjects (${computedAll.length - pendingSubCount})</option>
+              <option value="Pass" ${resultStatusFilter==='Pass'?'selected':''}>Pass Only (${passCount})</option>
+              <option value="Fail" ${resultStatusFilter==='Fail'?'selected':''}>Fail / Absent (${failCount})</option>
+            </select>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            ${pendingSubCount > 0 ? `
+              <button id="stu-pend-excel" class="px-3 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-1.5" title="Download only Pending / Incomplete Students to Excel">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Pending Excel (${pendingSubCount})
+              </button>
+              <button id="stu-pend-pdf" class="px-3 py-2 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold flex items-center gap-1.5" title="Download only Pending / Incomplete Students to PDF">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Pending PDF (${pendingSubCount})
+              </button>
+            ` : ''}
             <button id="stu-all-cards-pdf" class="px-3 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold flex items-center gap-1.5" title="2 Result Cards per A4 page">
               <i data-lucide="award" class="w-3.5 h-3.5"></i> All Result Cards (2/Page)
             </button>
@@ -949,16 +1018,53 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
     const val = e.target.value, pos = e.target.selectionStart;
     clearTimeout(studentSearchTimer);
     studentSearchTimer = setTimeout(() => {
-      renderStudents(val, document.getElementById('stu-school-filter')?.value || 'All', document.getElementById('stu-section-filter').value, 1);
+      renderStudents(val, document.getElementById('stu-school-filter')?.value || 'All', document.getElementById('stu-section-filter').value, 1, 'All', document.getElementById('stu-result-status-filter')?.value || 'All');
       const inp = document.getElementById('stu-search');
       if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
       lucide.createIcons();
     }, 180);
   });
-  document.getElementById('stu-school-filter')?.addEventListener('change', e => renderStudents(document.getElementById('stu-search').value, e.target.value, document.getElementById('stu-section-filter').value, 1));
-  document.getElementById('stu-section-filter').addEventListener('change', e => renderStudents(document.getElementById('stu-search').value, document.getElementById('stu-school-filter')?.value || 'All', e.target.value, 1));
-  document.getElementById('stu-prev-pg').addEventListener('click', () => renderStudents(searchQuery, schoolFilter, sectionFilter, studentPage - 1));
-  document.getElementById('stu-next-pg').addEventListener('click', () => renderStudents(searchQuery, schoolFilter, sectionFilter, studentPage + 1));
+  document.getElementById('stu-school-filter')?.addEventListener('change', e => renderStudents(document.getElementById('stu-search').value, e.target.value, document.getElementById('stu-section-filter').value, 1, 'All', document.getElementById('stu-result-status-filter')?.value || 'All'));
+  document.getElementById('stu-section-filter').addEventListener('change', e => renderStudents(document.getElementById('stu-search').value, document.getElementById('stu-school-filter')?.value || 'All', e.target.value, 1, 'All', document.getElementById('stu-result-status-filter')?.value || 'All'));
+  document.getElementById('stu-result-status-filter')?.addEventListener('change', e => renderStudents(document.getElementById('stu-search').value, document.getElementById('stu-school-filter')?.value || 'All', document.getElementById('stu-section-filter').value, 1, 'All', e.target.value));
+  document.getElementById('stu-prev-pg').addEventListener('click', () => renderStudents(searchQuery, schoolFilter, sectionFilter, studentPage - 1, 'All', resultStatusFilter));
+  document.getElementById('stu-next-pg').addEventListener('click', () => renderStudents(searchQuery, schoolFilter, sectionFilter, studentPage + 1, 'All', resultStatusFilter));
+
+  const getPendingOnly = () => computedAll.filter(x => x.res.enteredCount < x.res.subjectCount);
+  document.getElementById('stu-pend-excel')?.addEventListener('click', () => {
+    const pList = getPendingOnly();
+    if (!pList.length) return toast('All students are complete!', 'info');
+    const schById = new Map(state.schools.map(s => [s.id, s]));
+    const data = pList.map(({ st, res }, i) => {
+      const sch = schById.get(st.school_id);
+      const row = { 'Sr.': i + 1 };
+      if (session.role === 'deo') { row['EMIS Code'] = sch?.emis_code || ''; row['School Name'] = sch?.school_name || ''; }
+      row['Roll No'] = st.roll_no;
+      row['Student Name'] = st.student_name;
+      row['Father Name'] = st.father_name;
+      row['Class / Section'] = `${st.class_name || '10th'}${st.section_name ? ' - ' + st.section_name : ''}`;
+      row['Study Group'] = st.study_group || st.elective_subject || 'Biology';
+      row['Subjects Entered'] = `${res.enteredCount}/${res.subjectCount}`;
+      row['Missing Subjects'] = res.missingSubjects.join(', ');
+      return row;
+    });
+    exportToExcel(`${studentActiveClass}_Mock_${studentActivePhase.replace(/\s+/g,'_')}_Pending_Students`, data);
+  });
+  document.getElementById('stu-pend-pdf')?.addEventListener('click', () => {
+    const pList = getPendingOnly();
+    if (!pList.length) return toast('All students are complete!', 'info');
+    const schById = new Map(state.schools.map(s => [s.id, s]));
+    const headers = session.role === 'deo'
+      ? ['Sr.', 'EMIS', 'School Name', 'Roll No', 'Student & Father', 'Group', 'Entered', 'Missing Subjects']
+      : ['Sr.', 'Roll No', 'Student Name', 'Father Name', 'Section', 'Group', 'Entered', 'Missing Subjects'];
+    const body = pList.map(({ st, res }, i) => {
+      const sch = schById.get(st.school_id);
+      return session.role === 'deo'
+        ? [String(i + 1), sch?.emis_code || '', sch?.school_name || '', st.roll_no || '-', `${st.student_name} / ${st.father_name}`, st.study_group || st.elective_subject || 'Biology', `${res.enteredCount}/${res.subjectCount}`, res.missingSubjects.join(', ')]
+        : [String(i + 1), st.roll_no || '-', st.student_name, st.father_name, st.section_name || '-', st.study_group || st.elective_subject || 'Biology', `${res.enteredCount}/${res.subjectCount}`, res.missingSubjects.join(', ')];
+    });
+    exportToPDF(`${studentActiveClass} Class Mock ${studentActivePhase} — Pending Students (${pList.length})`, headers, body, `${studentActiveClass}_Mock_${studentActivePhase.replace(/\s+/g,'_')}_Pending_Students`);
+  });
 
   document.getElementById('stu-reload-btn')?.addEventListener('click', async () => {
     if (!initSupabase()) return toast('Not connected to Supabase', 'error');

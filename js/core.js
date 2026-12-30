@@ -372,7 +372,58 @@ function clearSession() {
   try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
 }
 
+
+// ============================================================================
+// INDEXEDDB FULL CACHE (PREVENTS VANISHING DATA ON REFRESH — v2.5.1)
+// ============================================================================
+const IDB_NAME = 'dea_mzg_portal_cache_v1';
+const IDB_STORE = 'kv';
+function openPortalIDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return resolve(null);
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+async function idbSaveFullState(stObj) {
+  try {
+    const db = await openPortalIDB();
+    if (!db) return;
+    await new Promise(resolve => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(stObj, 'full_state');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch (e) {}
+}
+async function idbLoadFullState() {
+  try {
+    const db = await openPortalIDB();
+    if (!db) return null;
+    return await new Promise(resolve => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get('full_state');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch (e) { return null; }
+}
+function setCloudSyncBanner(visible, text = 'Syncing live data from Cloud...') {
+  const el = document.getElementById('cloud-loading-banner');
+  const txt = document.getElementById('cloud-loading-text');
+  if (txt && text) txt.textContent = text;
+  if (el) el.classList.toggle('hidden', !visible);
+}
+
 function saveState() {
+  idbSaveFullState(state);
   try {
     if (isLiveMode) {
       const lite = {
@@ -503,9 +554,17 @@ async function fetchAllRows(table, schoolFilter = null, orderCol = null, hasEmis
 
 async function syncFromSupabase() {
   if (!sbClient) return false;
+  setCloudSyncBanner(true, 'Syncing live data from Supabase Cloud...');
   try {
-    const schRes = await sbClient.from('schools').select('*').order('emis_code');
-    if (schRes.error) throw schRes.error;
+    let schRes = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        schRes = await sbClient.from('schools').select('*').order('emis_code');
+        if (schRes && !schRes.error && Array.isArray(schRes.data) && schRes.data.length > 0) break;
+      } catch (ex) { schRes = { error: ex }; }
+      if (attempt < 3) await new Promise(r => setTimeout(r, attempt * 450));
+    }
+    if (!schRes || schRes.error) throw (schRes?.error || new Error('Schools sync failed'));
 
     if (!schRes.data || schRes.data.length === 0) {
       toast('Supabase returned 0 schools — Row Level Security (RLS) is blocking reads. Run Section 13 SQL in Supabase SQL Editor to restore all data.', 'error');
@@ -812,6 +871,8 @@ async function syncFromSupabase() {
     console.warn('Supabase sync failed:', e);
     toast('Supabase sync notice: ' + (e.message || 'Check schema & RLS'), 'info');
     return false;
+  } finally {
+    setCloudSyncBanner(false);
   }
 }
 
@@ -2019,7 +2080,9 @@ function enterApp(isRestore = false) {
   const chgPassBtn = document.getElementById('change-pass-btn');
   if (chgPassBtn) chgPassBtn.classList.toggle('hidden', session.role === 'deo');
   const gsWrap = document.getElementById('global-search-wrap');
-  if (gsWrap) gsWrap.classList.toggle('hidden', session.role === 'staff');
+  if (gsWrap) { gsWrap.classList.toggle('md:block', session.role !== 'staff'); gsWrap.classList.toggle('hidden', true); }
+  const mobSBtn = document.getElementById('mobile-search-btn');
+  if (mobSBtn) mobSBtn.classList.toggle('hidden', session.role === 'staff');
   const topNoticeBtn = document.getElementById('topbar-notice-btn');
   if (topNoticeBtn) { topNoticeBtn.classList.toggle('hidden', session.role !== 'deo'); topNoticeBtn.classList.toggle('sm:inline-flex', session.role === 'deo'); }
 
@@ -2551,15 +2614,52 @@ function openFieldManagerModal(mod = 'staff') {
 // GLOBAL INSTANT SEARCH (TOP BAR — SCHOOLS, STAFF, SIS & MOCK STUDENTS) v2.5
 // ============================================================================
 function initGlobalInstantSearch() {
-  const wrap = document.getElementById('global-search-wrap');
-  const inp = document.getElementById('global-search-input');
-  const box = document.getElementById('global-search-results');
-  if (!inp || !box) return;
+  const pairs = [
+    {
+      wrap: document.getElementById('global-search-wrap'),
+      inp: document.getElementById('global-search-input'),
+      box: document.getElementById('global-search-results'),
+      isMobile: false
+    },
+    {
+      wrap: document.getElementById('mobile-search-drawer'),
+      inp: document.getElementById('mobile-search-input'),
+      box: document.getElementById('mobile-search-results'),
+      isMobile: true
+    }
+  ].filter(p => p.inp && p.box);
+  if (!pairs.length) return;
 
-  let timer = null;
-  function hideBox() { box.classList.add('hidden'); }
+  const mobBtn = document.getElementById('mobile-search-btn');
+  const mobDrawer = document.getElementById('mobile-search-drawer');
+  const mobClose = document.getElementById('mobile-search-close');
+  const mobInp = document.getElementById('mobile-search-input');
+  const mobBox = document.getElementById('mobile-search-results');
 
-  function renderResults(rawQ) {
+  if (mobBtn && mobDrawer) {
+    mobBtn.addEventListener('click', () => {
+      const opening = mobDrawer.classList.contains('hidden');
+      mobDrawer.classList.toggle('hidden', !opening);
+      if (opening && mobInp) {
+        setTimeout(() => mobInp.focus(), 60);
+      } else if (mobBox) {
+        mobBox.classList.add('hidden');
+      }
+    });
+  }
+  if (mobClose && mobDrawer) {
+    mobClose.addEventListener('click', () => {
+      if (mobInp) mobInp.value = '';
+      if (mobBox) mobBox.classList.add('hidden');
+      mobDrawer.classList.add('hidden');
+    });
+  }
+
+  function renderResultsInto(rawQ, inp, box, isMobile) {
+    function hideBox() {
+      box.classList.add('hidden');
+      if (isMobile && mobDrawer) mobDrawer.classList.add('hidden');
+    }
     const q = String(rawQ || '').trim().toLowerCase();
     if (q.length < 2) { hideBox(); return; }
     if (!session || session.role === 'staff') { hideBox(); return; }
@@ -2693,13 +2793,26 @@ function initGlobalInstantSearch() {
     }));
   }
 
-  inp.addEventListener('input', e => {
-    clearTimeout(timer);
-    timer = setTimeout(() => renderResults(e.target.value), 140);
-  });
-  inp.addEventListener('focus', () => { if (inp.value.trim().length >= 2) renderResults(inp.value); });
-  inp.addEventListener('keydown', e => { if (e.key === 'Escape') { hideBox(); inp.blur(); } });
-  document.addEventListener('click', e => {
-    if (wrap && !wrap.contains(e.target)) hideBox();
+  pairs.forEach(({ wrap, inp, box, isMobile }) => {
+    let timer = null;
+    inp.addEventListener('input', e => {
+      clearTimeout(timer);
+      timer = setTimeout(() => renderResultsInto(e.target.value, inp, box, isMobile), 140);
+    });
+    inp.addEventListener('focus', () => {
+      if (inp.value.trim().length >= 2) renderResultsInto(inp.value, inp, box, isMobile);
+    });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        box.classList.add('hidden');
+        if (isMobile && mobDrawer) mobDrawer.classList.add('hidden');
+        inp.blur();
+      }
+    });
+    document.addEventListener('click', e => {
+      if (wrap && !wrap.contains(e.target) && (!mobBtn || !mobBtn.contains(e.target))) {
+        box.classList.add('hidden');
+      }
+    });
   });
 }
