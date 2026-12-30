@@ -505,7 +505,7 @@ async function openDefaulterModal(moduleId) {
                 <td class="px-3 py-2 font-mono text-slate-500">${idx + 1}</td>
                 <td class="px-3 py-2 font-mono font-bold">${r.emis}</td>
                 <td class="px-3 py-2 font-semibold">${escapeHtml(r.school_name)}</td>
-                <td class="px-3 py-2">${escapeHtml(r.head_name)} (${escapeHtml(r.phone)})</td>
+                <td class="px-3 py-2">${escapeHtml(r.head_name)} (${escapeHtml(r.phone)})${renderWaIconBtn(r.phone, `Assalam-o-Alaikum ${r.head_name || 'Head'} Sb, Data Collection "${cm.title}"${cm.due_date ? ' (Due: ' + cm.due_date + ')' : ''} is ${r.status} for ${r.school_name} (${r.emis}). Kindly submit on deosemzg.github.io urgently. — Office of DEO (SE) Muzaffargarh`, 'Send WhatsApp Reminder to Head')}</td>
                 <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status==='Submitted'?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-700'}">${r.status}</span></td>
                 ${cm.columns.map(c => {
                   const v = r.data[c.key];

@@ -206,7 +206,7 @@ function renderSchools(searchQuery = '', passFilter = 'All') {
         <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(s.school_name)}</td>
         <td class="px-3 py-2.5">${escapeHtml(s.school_gender)}</td>
         <td class="px-3 py-2.5">${escapeHtml(s.school_post)} (BPS-${s.school_post_scale})</td>
-        <td class="px-3 py-2.5">${escapeHtml(s.head_name)}<div class="text-[11px] text-slate-500">${escapeHtml(s.head_phone_whatsapp)}</div></td>
+        <td class="px-3 py-2.5">${escapeHtml(s.head_name)}<div class="text-[11px] text-slate-500 flex items-center">${escapeHtml(s.head_phone_whatsapp)}${renderWaIconBtn(s.head_phone_whatsapp, `Assalam-o-Alaikum ${s.head_name || 'Head'} Sb, (${s.school_name}, EMIS ${s.emis_code}) — Message from Office of DEO (SE) Muzaffargarh.`, 'Message School Head on WhatsApp')}</div></td>
         <td class="px-3 py-2.5 font-mono">${escapeHtml(s.ddo_code)}${s.ddo_code_2 ? `<div class="text-[11px] text-slate-500">${escapeHtml(s.ddo_code_2)}</div>` : ''}</td>
         <td class="px-3 py-2.5">${s.total_kanal}K-${s.total_marla}M<div class="text-[11px] text-slate-500">Uncov: ${uncovered}M</div></td>
         <td class="px-3 py-2.5">Func: ${s.functional_classrooms} / Non: ${s.non_functional_classrooms}</td>

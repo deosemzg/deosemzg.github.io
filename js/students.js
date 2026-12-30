@@ -579,7 +579,7 @@ function renderStudents(searchQuery = '', schoolFilter = 'All', sectionFilter = 
           <td class="px-3 py-2.5 font-mono text-slate-500">${idx + 1}</td>
           <td class="px-3 py-2.5 font-mono font-bold text-slate-700">${escapeHtml(row.sch.emis_code)}</td>
           <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(row.sch.school_name)}</td>
-          <td class="px-3 py-2.5 text-slate-600">${escapeHtml(row.sch.head_name || '-')}<div class="text-[11px] font-mono text-slate-400">${escapeHtml(row.sch.head_phone_whatsapp || '')}</div></td>
+          <td class="px-3 py-2.5 text-slate-600">${escapeHtml(row.sch.head_name || '-')}<div class="text-[11px] font-mono text-slate-400 flex items-center">${escapeHtml(row.sch.head_phone_whatsapp || '')}${renderWaIconBtn(row.sch.head_phone_whatsapp, `Assalam-o-Alaikum ${row.sch.head_name || 'Head'} Sb, ${row.sch.school_name} (${row.sch.emis_code}) Mock ${studentActivePhase} (${studentActiveClass} Class) status is ${row.status}${row.partial > 0 ? ' (' + row.partial + ' partial student(s) pending)' : ''}. Kindly complete on deosemzg.github.io urgently. — Office of DEO (SE) Muzaffargarh`, 'Send WhatsApp Reminder to Head')}</div></td>
           <td class="px-3 py-2.5 text-center font-extrabold text-slate-900">${row.enrolled}</td>
           <td class="px-3 py-2.5 text-center font-bold text-emerald-700">${row.complete}</td>
           <td class="px-3 py-2.5 text-center font-bold text-amber-700">${row.partial > 0 ? `<button data-deo-open-pending="${row.sch.id}" class="px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold underline cursor-pointer" title="View only the ${row.partial} pending student(s) of this school">${row.partial}</button>` : '0'}</td>

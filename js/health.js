@@ -288,7 +288,7 @@ function renderDataHealth(searchQuery = '') {
         <td class="px-3 py-2.5 font-mono font-bold text-emerald-800">${escapeHtml(r.sch.emis_code)}</td>
         <td class="px-3 py-2.5 font-semibold text-slate-900">
           ${escapeHtml(r.sch.school_name)}
-          <div class="text-[10px] text-slate-500">${escapeHtml(r.sch.head_name || 'No Head')} ${r.sch.head_phone_whatsapp ? '• ' + escapeHtml(r.sch.head_phone_whatsapp) : ''}</div>
+          <div class="text-[10px] text-slate-500 flex items-center flex-wrap">${escapeHtml(r.sch.head_name || 'No Head')} ${r.sch.head_phone_whatsapp ? '• ' + escapeHtml(r.sch.head_phone_whatsapp) : ''}${renderWaIconBtn(r.sch.head_phone_whatsapp, `Assalam-o-Alaikum ${r.sch.head_name || 'Head'} Sb, ${r.sch.school_name} (${r.sch.emis_code}) portal Data Health is ${r.score}%${r.gaps.length ? ' (Missing: ' + r.gaps.slice(0, 3).join(', ') + ')' : ''}. Kindly update on deosemzg.github.io. — Office of DEO (SE) Muzaffargarh`, 'Send WhatsApp Reminder to Head')}</div>
         </td>
         <td class="px-3 py-2.5 w-32">
           <div class="flex items-center justify-between text-[11px] font-extrabold mb-1">
