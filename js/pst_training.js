@@ -208,7 +208,7 @@ async function verifyPstCertificatePdf(file, expectedTeacherName, staffId) {
   }
 }
 
-async function uploadPstCertPdfToDrive(file, emis, staffName) {
+async function uploadPstCertPdfToDrive(file, emis, staffName, schoolName = '') {
   const webhook = state.settings?.driveWebhookUrl;
   if (!webhook) throw new Error('Google Drive Webhook URL is not configured in Settings.');
   const base64 = await new Promise((resolve, reject) => {
@@ -223,7 +223,9 @@ async function uploadPstCertPdfToDrive(file, emis, staffName) {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
+      action: 'upload',
       module_title: 'PST_Training_Certificates',
+      school_folder: schoolName ? `${emis || 'MZG'} - ${schoolName}` : (emis || 'General'),
       filename: cleanFileName,
       mimeType: 'application/pdf',
       base64
@@ -236,6 +238,74 @@ async function uploadPstCertPdfToDrive(file, emis, staffName) {
     throw new Error(json.error || 'Google Drive upload failed — please retry on stable internet.');
   }
   return { url: json.viewUrl || json.fileUrl || json.url, fileName: cleanFileName };
+}
+
+
+async function deletePstCertificate(certId) {
+  const cert = (state.pstCertificates || []).find(c => c.id === certId);
+  if (!cert) return;
+  if (!confirm(`Delete verified certificate of "${cert.staff_name}"?\n\nThis will move the PDF to Google Drive Trash and reset their status back to Pending.`)) return;
+
+  // 1. Delete from Supabase
+  if (isLiveMode) {
+    await sbRemove('pst_training_certificates', cert.id);
+  }
+  state.pstCertificates = (state.pstCertificates || []).filter(c => c.id !== cert.id);
+  saveState();
+
+  // 2. Also move PDF to Trash in Google Drive (best-effort)
+  const webhook = state.settings?.driveWebhookUrl;
+  if (webhook && cert.file_url) {
+    try {
+      await fetch(webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'delete', fileUrl: cert.file_url })
+      });
+    } catch (e) {}
+  }
+
+  renderPstTraining();
+  toast(`Deleted certificate for ${cert.staff_name} — status reset to Pending ✓`, 'success');
+}
+
+async function syncPstCertificatesWithDrive() {
+  const webhook = state.settings?.driveWebhookUrl;
+  if (!webhook) return toast('Google Drive Webhook URL is not configured in Settings.', 'error');
+  const certs = (state.pstCertificates || []).filter(c => c.file_url);
+  if (!certs.length) return toast('No uploaded certificates to verify in Google Drive.', 'info');
+
+  const btn = document.getElementById('pst-sync-drive');
+  if (btn) { btn.disabled = true; btn.textContent = 'Syncing Drive...'; }
+  try {
+    const resp = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'check_exists',
+        items: certs.map(c => ({ id: c.id, fileUrl: c.file_url }))
+      })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!json.ok || !Array.isArray(json.missingIds)) {
+      throw new Error(json.error || 'Update your Google Apps Script with the v2.6 Drive Sync code first.');
+    }
+    if (json.missingIds.length === 0) {
+      toast(`All ${certs.length} certificate PDF(s) are intact in Google Drive ✓`, 'success');
+    } else {
+      for (const delId of json.missingIds) {
+        if (isLiveMode) await sbRemove('pst_training_certificates', delId);
+      }
+      const missingSet = new Set(json.missingIds);
+      state.pstCertificates = (state.pstCertificates || []).filter(c => !missingSet.has(c.id));
+      saveState();
+      toast(`Synced with Drive: removed ${json.missingIds.length} deleted certificate(s) & reset status to Pending ✓`, 'success');
+    }
+    renderPstTraining();
+  } catch (err) {
+    toast(err.message || 'Drive sync failed', 'error');
+    if (btn) { btn.disabled = false; btn.textContent = 'Sync Drive'; }
+  }
 }
 
 function openUploadPstCertModal(staffId) {
@@ -315,7 +385,7 @@ function openUploadPstCertModal(staffId) {
     saveBtn.textContent = 'Uploading to Drive & Saving...';
     try {
       const emis = String(sch?.emis_code || st.emis_code || '').trim();
-      const driveRes = await uploadPstCertPdfToDrive(selectedFile, emis, st.name);
+      const driveRes = await uploadPstCertPdfToDrive(selectedFile, emis, st.name, sch?.school_name || '');
       const rec = {
         id: existing ? existing.id : (crypto.randomUUID ? crypto.randomUUID() : ('pst-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8))),
         school_id: st.school_id,
@@ -493,6 +563,7 @@ function renderPstTraining(searchQuery = '') {
               <a href="${escapeHtml(r.cert.qr_url)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold mr-1" title="Verify Live on PESRP LMS">QR Live</a>
             ` : ''}
             <button data-pst-upload="${r.st.id}" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-emerald-600 text-slate-700 hover:text-white font-semibold transition">${r.cert ? 'Replace' : 'Upload PDF'}</button>
+            ${r.cert ? `<button data-pst-del="${r.cert.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-semibold ml-1 transition" title="Delete from Portal &amp; Google Drive">Delete</button>` : ''}
           </td>
         </tr>`;
     }).join('');
@@ -612,6 +683,7 @@ function renderPstTraining(searchQuery = '') {
             </select>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button id="pst-sync-drive" class="px-3 py-2 rounded-lg border border-emerald-600 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1" title="Check Google Drive and auto-remove any manually deleted certificates"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Sync Drive</button>
             <button id="pst-exp-wa" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">WhatsApp Copy</button>
             ${isDeo && pstCertTab === 'schools' ? `
               <button id="pst-exp-pend-xlsx" class="px-3 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-1" title="Download Only Schools with Pending PSTs (Excel)"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Pending Excel</button>
@@ -640,6 +712,8 @@ function renderPstTraining(searchQuery = '') {
   document.getElementById('pst-school-filter')?.addEventListener('change', e => { pstCertSchoolFilter = e.target.value; renderPstTraining(searchQuery); });
   document.getElementById('pst-status-filter')?.addEventListener('change', e => { pstCertStatusFilter = e.target.value; renderPstTraining(searchQuery); });
   document.querySelectorAll('[data-pst-upload]').forEach(b => b.addEventListener('click', () => openUploadPstCertModal(b.dataset.pstUpload)));
+  document.querySelectorAll('[data-pst-del]').forEach(b => b.addEventListener('click', () => deletePstCertificate(b.dataset.pstDel)));
+  document.getElementById('pst-sync-drive')?.addEventListener('click', syncPstCertificatesWithDrive);
   document.querySelectorAll('[data-pst-open-sch]').forEach(b => b.addEventListener('click', () => {
     pstCertTab = 'staff';
     pstCertSchoolFilter = b.dataset.pstOpenSch;
