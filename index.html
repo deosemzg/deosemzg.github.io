@@ -245,6 +245,9 @@
         <div id="global-search-results" class="hidden absolute left-0 right-0 mt-1.5 bg-white rounded-xl shadow-2xl border border-slate-200 max-h-96 overflow-y-auto z-50"></div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
+        <button id="mobile-search-btn" type="button" class="md:hidden p-2 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 transition shadow-sm" title="Instant Search">
+          <i data-lucide="search" class="w-4 h-4"></i>
+        </button>
         <button id="topbar-notice-btn" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition"><i data-lucide="megaphone" class="w-3.5 h-3.5"></i> + Issue Notice</button>
         <button id="cloud-sync-pill" type="button" title="Cloud Save &amp; Offline Sync Queue (tap to sync pending entries)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold transition hover:bg-emerald-100">
           <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -260,6 +263,26 @@
         </span>
       </div>
     </header>
+
+    <!-- MOBILE INSTANT SEARCH DRAWER (v2.5.1) -->
+    <div id="mobile-search-drawer" class="hidden md:hidden sticky top-[61px] z-20 bg-white/95 backdrop-blur-xl border-b border-emerald-200 px-3 py-2.5 shadow-md">
+      <div class="relative flex items-center gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-emerald-700 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="mobile-search-input" type="search" autocomplete="off" placeholder="Search School, EMIS, Staff, CNIC, Student..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-emerald-300 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600 outline-none shadow-sm" />
+        </div>
+        <button id="mobile-search-close" type="button" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 shrink-0" title="Close Search">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="mobile-search-results" class="hidden mt-2 bg-white rounded-xl shadow-xl border border-slate-200 max-h-[65vh] overflow-y-auto divide-y divide-slate-100"></div>
+    </div>
+
+    <!-- CLOUD SYNC PROGRESS BANNER (v2.5.1) -->
+    <div id="cloud-loading-banner" class="hidden bg-emerald-900/95 text-emerald-50 px-4 py-1.5 text-[11px] font-semibold flex items-center justify-center gap-2 shadow-sm">
+      <span class="w-2.5 h-2.5 rounded-full border-2 border-emerald-300 border-t-transparent animate-spin"></span>
+      <span id="cloud-loading-text">Syncing live data from Supabase Cloud...</span>
+    </div>
 
     <!-- DYNAMIC VIEWPORT -->
     <main id="main-content" class="flex-1 p-4 lg:p-6 max-w-full overflow-x-hidden"></main>
@@ -280,18 +303,18 @@
 </div>
 
 
-<script src="./js/core.js?v=2.5"></script>
-<script src="./js/dashboard.js?v=2.5"></script>
-<script src="./js/health.js?v=2.5"></script>
-<script src="./js/schools.js?v=2.5"></script>
-<script src="./js/staff.js?v=2.5"></script>
-<script src="./js/vacancy.js?v=2.5"></script>
-<script src="./js/accounts.js?v=2.5"></script>
-<script src="./js/students.js?v=2.5"></script>
-<script src="./js/registry.js?v=2.5"></script>
-<script src="./js/diary.js?v=2.5"></script>
-<script src="./js/notifications.js?v=2.5"></script>
-<script src="./js/reports.js?v=2.5"></script>
-<script src="./js/boot.js?v=2.5"></script>
+<script src="./js/core.js?v=2.5.1"></script>
+<script src="./js/dashboard.js?v=2.5.1"></script>
+<script src="./js/health.js?v=2.5.1"></script>
+<script src="./js/schools.js?v=2.5.1"></script>
+<script src="./js/staff.js?v=2.5.1"></script>
+<script src="./js/vacancy.js?v=2.5.1"></script>
+<script src="./js/accounts.js?v=2.5.1"></script>
+<script src="./js/students.js?v=2.5.1"></script>
+<script src="./js/registry.js?v=2.5.1"></script>
+<script src="./js/diary.js?v=2.5.1"></script>
+<script src="./js/notifications.js?v=2.5.1"></script>
+<script src="./js/reports.js?v=2.5.1"></script>
+<script src="./js/boot.js?v=2.5.1"></script>
 </body>
 </html>
