@@ -45,13 +45,10 @@ const STAFF_EXPORT_COLS = [
   { label: 'Transfer From District', get: r => r.inter_district_transfer === 'Yes' ? (r.transfer_from_district || '') : '' },
   { label: 'Date of Joining in District Muzaffargarh', get: r => r.inter_district_transfer === 'Yes' ? formatDateDMY(r.district_joining_date) : '' },
   { label: 'Basic Pay', get: r => r.basic_pay || '' },
-  { label: 'Gross Pay', get: r => r.gross_pay || '' },
-  { label: 'Conveyance Allowance', get: r => r.conveyance_allowance || '' },
   { label: 'Passport No', get: r => r.passport_no || '' },
   { label: 'Passport Issue Date', get: r => formatDateDMY(r.passport_issue_date) },
   { label: 'Passport Expiry Date', get: r => formatDateDMY(r.passport_expiry_date) },
   { label: 'Religion', get: r => r.religion || 'Islam (Muslim)' },
-  { label: 'Sect', get: r => r.sect || '' },
   { label: 'Domicile District', get: r => r.domicile_district || 'Muzaffargarh' }
 ];
 
@@ -545,13 +542,10 @@ function openStaffModal(staffId) {
         <div class="text-xs font-extrabold text-emerald-900 uppercase tracking-wider mb-2">Official Case &amp; Pay Profile (Permanent Fields)</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div data-field-wrap="basic_pay"><label class="block font-semibold text-slate-600 mb-1">Basic Pay (Rs.)</label><input id="st-basic-pay" type="number" min="0" value="${escapeHtml(r.basic_pay || '')}" placeholder="e.g. 58400" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
-          <div data-field-wrap="gross_pay"><label class="block font-semibold text-slate-600 mb-1">Gross Pay (Rs.)</label><input id="st-gross-pay" type="number" min="0" value="${escapeHtml(r.gross_pay || '')}" placeholder="e.g. 112500" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
-          <div data-field-wrap="conveyance_allowance"><label class="block font-semibold text-slate-600 mb-1">Monthly Conveyance Allowance (Rs.)</label><input id="st-conv-allow" type="number" min="0" value="${escapeHtml(r.conveyance_allowance || '')}" placeholder="e.g. 5000" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
           <div data-field-wrap="passport_no"><label class="block font-semibold text-slate-600 mb-1">Passport No. (Optional)</label><input id="st-passport-no" value="${escapeHtml(r.passport_no || '')}" placeholder="e.g. AB1234567" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" /></div>
           <div data-field-wrap="passport_issue_date"><label class="block font-semibold text-slate-600 mb-1">Passport Issue Date</label><input id="st-passport-issue" type="date" value="${escapeHtml(r.passport_issue_date || '')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
           <div data-field-wrap="passport_expiry_date"><label class="block font-semibold text-slate-600 mb-1">Passport Expiry Date</label><input id="st-passport-expiry" type="date" value="${escapeHtml(r.passport_expiry_date || '')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
           <div data-field-wrap="religion"><label class="block font-semibold text-slate-600 mb-1">Religion</label><input id="st-religion" value="${escapeHtml(r.religion || 'Islam (Muslim)')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
-          <div data-field-wrap="sect"><label class="block font-semibold text-slate-600 mb-1">Sect (Optional)</label><input id="st-sect" value="${escapeHtml(r.sect || '')}" placeholder="Optional" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
           <div data-field-wrap="domicile_district"><label class="block font-semibold text-slate-600 mb-1">Domicile District</label><select id="st-domicile" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${ALL_PUNJAB_DISTRICTS.map(d => `<option value="${d}" ${(r.domicile_district || 'Muzaffargarh')===d?'selected':''}>${d}</option>`).join('')}</select></div>
         </div>
       </div>
@@ -766,13 +760,10 @@ function openStaffModal(staffId) {
       transfer_from_district: (grp !== 'STI' && document.getElementById('st-inter-dist')?.value === 'Yes') ? (document.getElementById('st-transfer-dist')?.value || '') : '',
       district_joining_date: (grp !== 'STI' && document.getElementById('st-inter-dist')?.value === 'Yes') ? (document.getElementById('st-dist-join-date')?.value || '') : '',
       basic_pay: Number(document.getElementById('st-basic-pay')?.value || 0),
-      gross_pay: Number(document.getElementById('st-gross-pay')?.value || 0),
-      conveyance_allowance: Number(document.getElementById('st-conv-allow')?.value || 0),
       passport_no: (document.getElementById('st-passport-no')?.value || '').trim(),
       passport_issue_date: document.getElementById('st-passport-issue')?.value || '',
       passport_expiry_date: document.getElementById('st-passport-expiry')?.value || '',
       religion: (document.getElementById('st-religion')?.value || 'Islam (Muslim)').trim(),
-      sect: (document.getElementById('st-sect')?.value || '').trim(),
       domicile_district: document.getElementById('st-domicile')?.value || 'Muzaffargarh',
       service_status: r.service_status || 'Active',
       portal_password: r.portal_password || '',
@@ -784,13 +775,10 @@ function openStaffModal(staffId) {
     rec.custom_fields.__transfer_from_district = rec.transfer_from_district;
     rec.custom_fields.__district_joining_date = rec.district_joining_date;
     rec.custom_fields.__basic_pay = rec.basic_pay;
-    rec.custom_fields.__gross_pay = rec.gross_pay;
-    rec.custom_fields.__conveyance_allowance = rec.conveyance_allowance;
     rec.custom_fields.__passport_no = rec.passport_no;
     rec.custom_fields.__passport_issue_date = rec.passport_issue_date;
     rec.custom_fields.__passport_expiry_date = rec.passport_expiry_date;
     rec.custom_fields.__religion = rec.religion;
-    rec.custom_fields.__sect = rec.sect;
     rec.custom_fields.__domicile_district = rec.domicile_district;
     rec.custom_fields.__service_status = rec.service_status;
 
@@ -841,13 +829,10 @@ function openStaffModal(staffId) {
       transfer_from_district: rec.transfer_from_district || null,
       district_joining_date: rec.district_joining_date || null,
       basic_pay: rec.basic_pay || 0,
-      gross_pay: rec.gross_pay || 0,
-      conveyance_allowance: rec.conveyance_allowance || 0,
       passport_no: rec.passport_no || '',
       passport_issue_date: rec.passport_issue_date || '',
       passport_expiry_date: rec.passport_expiry_date || '',
       religion: rec.religion || 'Islam (Muslim)',
-      sect: rec.sect || '',
       domicile_district: rec.domicile_district || 'Muzaffargarh',
       service_status: rec.service_status || 'Active',
       assigned_classes: rec.assigned_classes,
@@ -864,7 +849,7 @@ function openStaffModal(staffId) {
         delete fb1.inter_district_transfer;
         delete fb1.transfer_from_district;
         delete fb1.district_joining_date;
-        ['basic_pay','gross_pay','conveyance_allowance','passport_no','passport_issue_date','passport_expiry_date','religion','sect','domicile_district','service_status'].forEach(k => delete fb1[k]);
+        ['basic_pay','passport_no','passport_issue_date','passport_expiry_date','religion','domicile_district','service_status'].forEach(k => delete fb1[k]);
         if (!fb1.date_of_birth) fb1.date_of_birth = '1990-01-01';
         ok = await sbWrite('staff', fb1);
       }
@@ -874,7 +859,7 @@ function openStaffModal(staffId) {
         delete fb2.inter_district_transfer;
         delete fb2.transfer_from_district;
         delete fb2.district_joining_date;
-        ['basic_pay','gross_pay','conveyance_allowance','passport_no','passport_issue_date','passport_expiry_date','religion','sect','domicile_district','service_status'].forEach(k => delete fb2[k]);
+        ['basic_pay','passport_no','passport_issue_date','passport_expiry_date','religion','domicile_district','service_status'].forEach(k => delete fb2[k]);
         delete fb2.custom_fields;
         if (!fb2.date_of_birth) fb2.date_of_birth = '1990-01-01';
         ok = await sbWrite('staff', fb2);

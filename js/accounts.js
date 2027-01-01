@@ -27,7 +27,13 @@ function renderAccounts(selectedAccId = null, fromDate = '', toDate = '', school
         <td class="px-3 py-2.5 font-medium">${escapeHtml(a.title)}</td>
         <td class="px-3 py-2.5">${escapeHtml(a.bank)}<div class="text-[11px] text-slate-500">${escapeHtml(a.branch_name || '')} ${a.branch_code ? `(${escapeHtml(a.branch_code)})` : ''} ${escapeHtml(a.branch_city || '')}</div></td>
         <td class="px-3 py-2.5 font-mono text-[11px]">${escapeHtml(a.iban)}</td>
-        <td class="px-3 py-2.5 text-right">${formatPKR(a.opening)}<div class="text-[10px] text-slate-400">${a.opening_date ? formatDateDMY(a.opening_date) : ''}</div></td>
+        <td class="px-3 py-2.5 text-right">
+          <div class="font-semibold text-slate-800">${formatPKR(a.opening)}</div>
+          <div class="text-[10px] text-slate-400 flex items-center justify-end gap-1.5">
+            <span>${a.opening_date ? formatDateDMY(a.opening_date) : ''}</span>
+            <button type="button" data-edit-opening="${a.id}" class="text-emerald-700 hover:underline font-bold">Edit</button>
+          </div>
+        </td>
         <td class="px-3 py-2.5 text-right font-extrabold text-emerald-800">${formatPKR(bal.closing)}</td>
       </tr>
     `;
@@ -86,7 +92,7 @@ function renderAccounts(selectedAccId = null, fromDate = '', toDate = '', school
         <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h4 class="text-sm font-bold text-slate-900">Bank Statement: ${escapeHtml(activeAcc.title)}</h4>
-            <p class="text-xs text-slate-500">Opening (${activeAcc.opening_date ? formatDateDMY(activeAcc.opening_date) : 'N/A'}): <strong>${formatPKR(activeAcc.opening)}</strong> | Closing: <strong class="text-emerald-800">${formatPKR(getAccountBalance(activeAcc).closing)}</strong></p>
+            <p class="text-xs text-slate-500">Opening (${activeAcc.opening_date ? formatDateDMY(activeAcc.opening_date) : 'N/A'}): <strong>${formatPKR(activeAcc.opening)}</strong> <button type="button" id="acc-edit-opening-btn" class="ml-1 text-[11px] font-bold text-emerald-700 hover:underline">(Edit Opening Balance)</button> | Closing: <strong class="text-emerald-800">${formatPKR(getAccountBalance(activeAcc).closing)}</strong></p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <label class="font-semibold text-slate-600">From:</label>
@@ -122,10 +128,16 @@ function renderAccounts(selectedAccId = null, fromDate = '', toDate = '', school
   document.getElementById('acc-add-btn').addEventListener('click', openAddAccountModal);
   document.getElementById('acc-school-filter')?.addEventListener('change', e => renderAccounts(null, '', '', e.target.value));
   document.querySelectorAll('[data-select-acc]').forEach(el => el.addEventListener('click', () => renderAccounts(el.dataset.selectAcc, fromDate, toDate, schoolFilter)));
+  document.querySelectorAll('[data-edit-opening]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const target = state.accounts.find(a => a.id === btn.dataset.editOpening);
+    if (target) openEditOpeningBalanceModal(target, fromDate, toDate, schoolFilter);
+  }));
   if (activeAcc) {
     document.getElementById('txn-from').addEventListener('change', e => renderAccounts(activeAcc.id, e.target.value, document.getElementById('txn-to').value, schoolFilter));
     document.getElementById('txn-to').addEventListener('change', e => renderAccounts(activeAcc.id, document.getElementById('txn-from').value, e.target.value, schoolFilter));
     document.getElementById('txn-add-btn').addEventListener('click', () => openAddTxnModal(activeAcc, schoolFilter));
+    document.getElementById('acc-edit-opening-btn')?.addEventListener('click', () => openEditOpeningBalanceModal(activeAcc, fromDate, toDate, schoolFilter));
     document.getElementById('txn-exp-excel').addEventListener('click', () => {
       const rows = txns.map((t, i) => ({
         'Sr. No.': i + 1, Date: formatDateDMY(t.date), Type: t.type,
@@ -382,3 +394,43 @@ function openAddTxnModal(acc, schoolFilter = 'All') {
   });
 }
 
+function openEditOpeningBalanceModal(acc, fromDate = '', toDate = '', schoolFilter = 'All') {
+  openModal(`Edit Opening Balance — ${acc.title}`, `
+    <form id="edit-opening-form" class="space-y-4 text-xs">
+      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-600">
+        <div><strong>Account:</strong> ${escapeHtml(acc.title)} (${escapeHtml(acc.type)})</div>
+        <div class="font-mono text-[11px] mt-0.5">${escapeHtml(acc.iban || '')}</div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Opening Balance (PKR) *</label>
+          <input id="eo-amount" type="number" step="0.01" required value="${escapeHtml(acc.opening ?? 0)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Opening Balance Date *</label>
+          <input id="eo-date" type="date" required value="${escapeHtml(acc.opening_date || new Date().toISOString().split('T')[0])}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold">Cancel</button>
+        <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold">Save Opening Balance</button>
+      </div>
+    </form>
+  `, 'max-w-md');
+
+  document.getElementById('edit-opening-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const newOpening = Number(document.getElementById('eo-amount').value || 0);
+    const newDate = document.getElementById('eo-date').value || '';
+    acc.opening = newOpening;
+    acc.opening_date = newDate;
+    saveState();
+    await sbUpdate('school_accounts', acc.id, {
+      opening_balance: newOpening,
+      opening_date: newDate || null
+    });
+    closeModal();
+    renderAccounts(acc.id, fromDate, toDate, schoolFilter);
+    toast('Opening balance updated ✓');
+  });
+}

@@ -118,7 +118,6 @@ function renderDashboard() {
 
   document.getElementById('main-content').innerHTML = `
     <div class="space-y-6">
-      ${typeof renderHeadMepcoDashboardWidget === 'function' ? renderHeadMepcoDashboardWidget() : ''}
       <!-- KPI CARDS -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="glass-surface rounded-xl p-4 shadow-sm">

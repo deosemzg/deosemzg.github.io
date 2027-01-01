@@ -592,12 +592,7 @@ async function syncFromSupabase() {
         portal_password_updated_at: s.portal_password_updated_at || '',
         last_login_at: s.last_login_at || '',
         last_login_device: s.last_login_device || '',
-        login_count: Number(s.login_count || 0),
-        mepco_ref_no: s.mepco_ref_no || '',
-        mepco_bill_amount: Number(s.mepco_bill_amount || 0),
-        mepco_due_date: s.mepco_due_date || '',
-        mepco_bill_month: s.mepco_bill_month || '',
-        mepco_updated_at: s.mepco_updated_at || ''
+        login_count: Number(s.login_count || 0)
       }));
     }
 
@@ -689,13 +684,10 @@ async function syncFromSupabase() {
         assigned_classes: Array.isArray(r.assigned_classes) ? r.assigned_classes : [],
         date_of_retirement: r.date_of_retirement || '',
         basic_pay: Number(r.basic_pay || (r.custom_fields && r.custom_fields.__basic_pay) || 0),
-        gross_pay: Number(r.gross_pay || (r.custom_fields && r.custom_fields.__gross_pay) || 0),
-        conveyance_allowance: Number(r.conveyance_allowance || (r.custom_fields && r.custom_fields.__conveyance_allowance) || 0),
         passport_no: r.passport_no || (r.custom_fields && r.custom_fields.__passport_no) || '',
         passport_issue_date: r.passport_issue_date || (r.custom_fields && r.custom_fields.__passport_issue_date) || '',
         passport_expiry_date: r.passport_expiry_date || (r.custom_fields && r.custom_fields.__passport_expiry_date) || '',
         religion: r.religion || (r.custom_fields && r.custom_fields.__religion) || 'Islam (Muslim)',
-        sect: r.sect || (r.custom_fields && r.custom_fields.__sect) || '',
         domicile_district: r.domicile_district || (r.custom_fields && r.custom_fields.__domicile_district) || 'Muzaffargarh',
         service_status: r.service_status || (r.custom_fields && r.custom_fields.__service_status) || 'Active',
         separation_date: r.separation_date || (r.custom_fields && r.custom_fields.__separation_date) || '',
@@ -2122,8 +2114,8 @@ function refreshRoleSidebarVisibility() {
 
   const showPstCert = typeof canCurrentUserSeePstTraining === 'function' ? canCurrentUserSeePstTraining() : false;
   const allowedByRole = {
-    deo: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'psttraining', 'generatecases', 'docvault', 'mepco', 'reports', 'settings'],
-    school: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', ...(showPstCert ? ['psttraining'] : []), 'generatecases', 'docvault', 'mepco', 'reports'],
+    deo: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'psttraining', 'generatecases', 'docvault', 'reports', 'settings'],
+    school: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', ...(showPstCert ? ['psttraining'] : []), 'generatecases', 'docvault', 'reports'],
     staff: ['myprofile', 'notifications', ...(hasAssignedClasses ? ['registry', 'students'] : []), ...(isSti ? ['stileave', 'docvault'] : ['docvault']), ...(showPstCert ? ['psttraining'] : [])]
   };
   const allowed = new Set(allowedByRole[role] || allowedByRole.deo);
@@ -2286,7 +2278,6 @@ function navigateTo(nav) {
     datacollection: ['Data Collection', 'DEO (SE) Custom Data Demands, Proformas, Nil Submissions & 3-in-1 Defaulter Tracking'],
     psttraining: ['LMS Certificates (PSTs)', 'Auto-QR Verified PESRP LMS Completion Certificates & School/Staff-Wise Defaulter Tracking'],
     docvault: ['STI / Staff Document Vault', 'Auto-Sorted 5 TB Google Drive Vault, 3 MB Cap, Auto-Blur Rejection & Head Verification'],
-    mepco: ['Monthly MEPCO Electricity Bill', 'Save 14-Digit Reference No. Once for Instant Monthly Bill Viewing & Due Date Tracking'],
     reports: ['Reports & Exports', 'Ready-Made & Custom-Column District/School PDF & Excel Reports'],
     settings: ['Portal Settings', 'Custom Saved Dropdowns, Supabase Connection & Full District Backup']
   };
@@ -2313,7 +2304,6 @@ function navigateTo(nav) {
   else if (nav === 'datacollection') renderDataCollection();
   else if (nav === 'psttraining' && typeof renderPstTraining === 'function') renderPstTraining();
   else if (nav === 'docvault' && typeof renderDocumentVault === 'function') renderDocumentVault();
-  else if (nav === 'mepco' && typeof renderMepcoBillView === 'function') renderMepcoBillView();
   else if (nav === 'reports') renderReports();
   else if (nav === 'settings') renderSettings();
 
@@ -2362,13 +2352,10 @@ const PORTAL_BUILTIN_FIELDS = {
     { key: 'district_joining_date', label: 'Date of Joining in District Muzaffargarh' },
     { key: 'address', label: 'Present Home Address' },
     { key: 'basic_pay', label: 'Basic Pay (Rs.)' },
-    { key: 'gross_pay', label: 'Gross Pay (Rs.)' },
-    { key: 'conveyance_allowance', label: 'Monthly Conveyance Allowance (Rs.)' },
     { key: 'passport_no', label: 'Passport No.' },
     { key: 'passport_issue_date', label: 'Passport Issue Date' },
     { key: 'passport_expiry_date', label: 'Passport Expiry Date' },
     { key: 'religion', label: 'Religion' },
-    { key: 'sect', label: 'Sect' },
     { key: 'domicile_district', label: 'Domicile District' }
   ],
   registry: [

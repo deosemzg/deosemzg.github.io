@@ -118,7 +118,7 @@ const SIDEBAR_GROUP_MAP = {
   schools_staff: ['schools', 'staff', 'registry', 'datahealth', 'vacancy', 'accounts'],
   academics_training: ['students', 'psttraining'],
   cases_vault: ['generatecases', 'docvault', 'stileave'],
-  circulars_utilities: ['datacollection', 'notifications', 'mepco', 'diary', 'reports', 'settings']
+  circulars_utilities: ['datacollection', 'notifications', 'diary', 'reports', 'settings']
 };
 
 function setAccordionGroupOpen(groupKey, isOpen) {
