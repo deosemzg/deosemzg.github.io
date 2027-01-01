@@ -132,17 +132,16 @@ function toggleAccordionGroup(groupKey) {
   const menu = document.getElementById(`nav-group-menu-${groupKey}`);
   if (!menu) return;
   const willOpen = menu.classList.contains('hidden');
-  Object.keys(SIDEBAR_GROUP_MAP).forEach(k => setAccordionGroupOpen(k, k === groupKey ? willOpen : false));
+  setAccordionGroupOpen(groupKey, willOpen);
 }
 
 function syncAccordionSidebarForNav(nav) {
   if (session?.role === 'staff') return; // Teacher CNIC login stays flat
-  let activeGroup = null;
   for (const [grp, navs] of Object.entries(SIDEBAR_GROUP_MAP)) {
-    if (navs.includes(nav)) { activeGroup = grp; break; }
-  }
-  if (activeGroup) {
-    Object.keys(SIDEBAR_GROUP_MAP).forEach(k => setAccordionGroupOpen(k, k === activeGroup));
+    if (navs.includes(nav)) {
+      setAccordionGroupOpen(grp, true);
+      break;
+    }
   }
 }
 

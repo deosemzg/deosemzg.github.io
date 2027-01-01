@@ -2122,19 +2122,17 @@ function refreshRoleSidebarVisibility() {
   document.querySelectorAll('#sidebar-nav .sidebar-link').forEach(btn => {
     btn.classList.toggle('hidden', !allowed.has(btn.dataset.nav));
   });
-  // Teacher CNIC login stays flat; DEO & Head use 4-group collapsible accordion
-  document.querySelectorAll('.nav-accordion-group').forEach(grp => {
-    const grpKey = grp.id.replace('nav-group-', '');
-    const header = grp.querySelector('.nav-group-header');
-    const menu = document.getElementById('nav-group-menu-' + grpKey);
+  // Show flat section groups only when they have visible links; Teacher CNIC login hides section labels
+  document.querySelectorAll('.nav-section-group').forEach(grp => {
+    const label = grp.querySelector('.nav-section-label');
     const visibleChildren = Array.from(grp.querySelectorAll('.sidebar-link')).filter(b => !b.classList.contains('hidden'));
     grp.classList.toggle('hidden', visibleChildren.length === 0);
     if (role === 'staff') {
-      if (header) header.classList.add('hidden');
-      if (menu) { menu.classList.remove('hidden'); menu.classList.remove('pl-3'); }
+      if (label) label.classList.add('hidden');
+      grp.classList.remove('border-t', 'border-emerald-900/50', 'pt-3', 'mt-1');
     } else {
-      if (header) header.classList.remove('hidden');
-      if (menu) menu.classList.add('pl-3');
+      if (label) label.classList.remove('hidden');
+      grp.classList.add('border-t', 'border-emerald-900/50', 'pt-3', 'mt-1');
     }
   });
   updateDataCollectionBadge();
@@ -2277,7 +2275,7 @@ function navigateTo(nav) {
     notifications: ['Notifications & Circulars Library', 'Official BISE, SED, CEO & DEO (SE) Notifications with Preview, Download & Seen Tracking'],
     datacollection: ['Data Collection', 'DEO (SE) Custom Data Demands, Proformas, Nil Submissions & 3-in-1 Defaulter Tracking'],
     psttraining: ['LMS Certificates (PSTs)', 'Auto-QR Verified PESRP LMS Completion Certificates & School/Staff-Wise Defaulter Tracking'],
-    docvault: ['STI / Staff Document Vault', 'Auto-Sorted 5 TB Google Drive Vault, 3 MB Cap, Auto-Blur Rejection & Head Verification'],
+    docvault: ['My Documents', 'Clear PDF Uploads, Multiple Extensions, Custom Documents & All-in-One Download'],
     reports: ['Reports & Exports', 'Ready-Made & Custom-Column District/School PDF & Excel Reports'],
     settings: ['Portal Settings', 'Custom Saved Dropdowns, Supabase Connection & Full District Backup']
   };
