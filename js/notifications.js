@@ -77,6 +77,7 @@ function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFi
   const myEmis = isSchool ? String(session.emis_code || getSchoolById(session.school_id)?.emis_code || '').trim() : '';
   const all = (state.notificationsLibrary || []).filter(n => {
     if (isDeo) return true;
+    if (typeof isDateExpired === 'function' && n.expires_at && isDateExpired(n.expires_at)) return false;
     const aud = Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head', 'Teaching', 'Non-Teaching', 'STI'];
     if (isSchool) return aud.includes('Head');
     if (isStaff) return aud.includes(myStaffGroup);
@@ -123,7 +124,9 @@ function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFi
               ${isNew ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">NEW</span>' : ''}
               ${n.letter_no ? `<span class="text-[11px] font-mono font-semibold text-slate-500">No. ${escapeHtml(n.letter_no)}</span>` : ''}
             </div>
-            <span class="text-[11px] font-mono text-slate-500">${escapeHtml(formatDateDMY(n.issue_date) || '')}</span>
+            <span class="text-[11px] font-mono text-slate-500">${escapeHtml(formatDateDMY(n.issue_date) || '')}${n.expires_at ? ' • Exp: ' + escapeHtml(formatDateDMY(n.expires_at)) : ''}</span>
+            ${isDeo && typeof isDateExpired === 'function' && n.expires_at && isDateExpired(n.expires_at) ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">Expired (Hidden from Heads)</span>` : ''}
+            ${isDeo ? `<button type="button" data-notif-ext="${n.id}" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold">Extend Date</button>` : ''}
           </div>
           <h4 class="text-sm font-extrabold text-slate-900 mt-2 leading-snug">${escapeHtml(n.title)}</h4>
           ${n.description ? `<p class="text-xs text-slate-600 mt-1 leading-relaxed">${escapeHtml(n.description)}</p>` : ''}
@@ -240,6 +243,19 @@ function renderNotificationsLibrary(searchQuery = '', catFilter = 'All', monthFi
     });
   });
 
+  document.querySelectorAll('[data-notif-ext]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const n = state.notificationsLibrary.find(x => x.id === btn.dataset.notifExt);
+      if (!n) return;
+      const next = prompt('Enter new Expiry Date (YYYY-MM-DD) or leave blank for No Expiry:', n.expires_at || '');
+      if (next === null) return;
+      n.expires_at = next.trim();
+      saveState();
+      await sbUpdate('notifications_library', n.id, { expires_at: n.expires_at });
+      renderNotificationsLibrary(searchQuery, catFilter, monthFilter);
+      toast('Circular expiry date updated ✓');
+    });
+  });
   document.querySelectorAll('[data-notif-pin]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const n = state.notificationsLibrary.find(x => x.id === btn.dataset.notifPin);
@@ -323,6 +339,10 @@ function openAddNotificationModal() {
           <label class="block font-semibold text-slate-600 mb-1">Issue Date *</label>
           <input id="nf-date" type="date" required value="${todayISO}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
         </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Auto-Hide Expiry Date (Optional)</label>
+          <input id="nf-expires" type="date" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
         <div class="flex items-end pb-1">
           <label class="inline-flex items-center gap-2 font-semibold text-amber-800 cursor-pointer">
             <input id="nf-pin" type="checkbox" class="rounded" /> Pin to Top of Library
@@ -393,6 +413,7 @@ function openAddNotificationModal() {
       letter_no: document.getElementById('nf-lno').value.trim(),
       category: cat,
       issue_date: issueDate,
+      expires_at: document.getElementById('nf-expires')?.value || '',
       description: document.getElementById('nf-desc').value.trim(),
       file_url: fileUrl,
       file_name: fileName || (fileUrl ? 'Notification_File' : ''),

@@ -266,6 +266,8 @@ function getInitialState() {
     stiLeaves: [],
     notificationsLibrary: [],
     pstCertificates: [],
+    staffTransferHistory: [],
+    stiDocumentVault: [],
     letters: [],
     customSubmissions: [
       {
@@ -587,7 +589,15 @@ async function syncFromSupabase() {
         non_functional_toilets: Number(s.non_functional_toilets || 0), toilet_remarks: s.toilet_remarks || '',
         drinking_water: !!s.drinking_water_available, boundary_wall: !!s.boundary_wall_available,
         portal_password: s.portal_password || '',
-        portal_password_updated_at: s.portal_password_updated_at || ''
+        portal_password_updated_at: s.portal_password_updated_at || '',
+        last_login_at: s.last_login_at || '',
+        last_login_device: s.last_login_device || '',
+        login_count: Number(s.login_count || 0),
+        mepco_ref_no: s.mepco_ref_no || '',
+        mepco_bill_amount: Number(s.mepco_bill_amount || 0),
+        mepco_due_date: s.mepco_due_date || '',
+        mepco_bill_month: s.mepco_bill_month || '',
+        mepco_updated_at: s.mepco_updated_at || ''
       }));
     }
 
@@ -625,7 +635,7 @@ async function syncFromSupabase() {
     ]);
 
     // Wave 2: Secondary modules & configuration
-    const [notRes, cmRes, subRes, lkpRes, dryRes, stiRes, nlibRes, fcfgRes, pstRes] = await Promise.all([
+    const [notRes, cmRes, subRes, lkpRes, dryRes, stiRes, nlibRes, fcfgRes, pstRes, trfRes, vltRes] = await Promise.all([
       sbClient.from('notices').select('*').order('created_at', { ascending: false }),
       sbClient.from('custom_modules').select('*').order('created_at', { ascending: false }),
       fetchAllRows('custom_module_submissions', schFilter, 'id', false),
@@ -634,7 +644,9 @@ async function syncFromSupabase() {
       fetchAllRows('sti_leaves', schFilter, 'id', true),
       sbClient.from('notifications_library').select('*').order('created_at', { ascending: false }),
       sbClient.from('portal_field_config').select('*'),
-      fetchAllRows('pst_training_certificates', schFilter, 'id', true)
+      fetchAllRows('pst_training_certificates', schFilter, 'id', true),
+      sbClient.from('staff_transfer_history').select('*').order('recorded_at', { ascending: false }),
+      fetchAllRows('sti_document_vault', schFilter, 'id', true)
     ]);
 
     const isOptionalMissingTable = err => err && /does not exist|schema cache|42P01/i.test(String(err.message || ''));
@@ -675,6 +687,19 @@ async function syncFromSupabase() {
         transfer_from_district: r.transfer_from_district || (r.custom_fields && r.custom_fields.__transfer_from_district) || '',
         district_joining_date: r.district_joining_date || (r.custom_fields && r.custom_fields.__district_joining_date) || '',
         assigned_classes: Array.isArray(r.assigned_classes) ? r.assigned_classes : [],
+        date_of_retirement: r.date_of_retirement || '',
+        basic_pay: Number(r.basic_pay || (r.custom_fields && r.custom_fields.__basic_pay) || 0),
+        gross_pay: Number(r.gross_pay || (r.custom_fields && r.custom_fields.__gross_pay) || 0),
+        conveyance_allowance: Number(r.conveyance_allowance || (r.custom_fields && r.custom_fields.__conveyance_allowance) || 0),
+        passport_no: r.passport_no || (r.custom_fields && r.custom_fields.__passport_no) || '',
+        passport_issue_date: r.passport_issue_date || (r.custom_fields && r.custom_fields.__passport_issue_date) || '',
+        passport_expiry_date: r.passport_expiry_date || (r.custom_fields && r.custom_fields.__passport_expiry_date) || '',
+        religion: r.religion || (r.custom_fields && r.custom_fields.__religion) || 'Islam (Muslim)',
+        sect: r.sect || (r.custom_fields && r.custom_fields.__sect) || '',
+        domicile_district: r.domicile_district || (r.custom_fields && r.custom_fields.__domicile_district) || 'Muzaffargarh',
+        service_status: r.service_status || (r.custom_fields && r.custom_fields.__service_status) || 'Active',
+        separation_date: r.separation_date || (r.custom_fields && r.custom_fields.__separation_date) || '',
+        separation_remarks: r.separation_remarks || (r.custom_fields && r.custom_fields.__separation_remarks) || '',
         custom_fields: r.custom_fields || {}
       }));
     }
@@ -707,7 +732,7 @@ async function syncFromSupabase() {
     if (notRes.data) {
       state.notices = notRes.data.map(n => ({
         id: n.id, title: n.title, message: n.message, priority: n.priority,
-        issued_by: n.issued_by, created_at: new Date(n.created_at).toLocaleString()
+        issued_by: n.issued_by, expires_at: n.expires_at || '', created_at: new Date(n.created_at).toLocaleString()
       }));
     }
 
@@ -722,6 +747,10 @@ async function syncFromSupabase() {
         target_schools: Array.isArray(m.target_schools) ? m.target_schools : [],
         allow_nil: !!m.allow_nil,
         nil_question: m.nil_question || '',
+        submission_mode: m.submission_mode || 'single_editable',
+        profile_cols: Array.isArray(m.profile_cols) ? m.profile_cols : [],
+        row_mode: m.row_mode || 'single',
+        fixed_row_labels: Array.isArray(m.fixed_row_labels) ? m.fixed_row_labels : [],
         columns: m.columns_schema || []
       }));
     }
@@ -804,6 +833,7 @@ async function syncFromSupabase() {
         file_name: n.file_name || '',
         file_type: n.file_type || 'pdf',
         is_pinned: !!n.is_pinned,
+        expires_at: n.expires_at || '',
         issued_by: n.issued_by || 'DEO (SE) Muzaffargarh',
         seen_by: Array.isArray(n.seen_by) ? n.seen_by : [],
         target_audience: Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head', 'Teaching', 'Non-Teaching', 'STI'],
@@ -868,6 +898,16 @@ async function syncFromSupabase() {
         verified_status: c.verified_status || 'Verified',
         uploaded_by_role: c.uploaded_by_role || 'staff',
         uploaded_at: c.uploaded_at || c.created_at || new Date().toISOString()
+      }));
+    }
+    if (trfRes && !trfRes.error && Array.isArray(trfRes.data)) {
+      state.staffTransferHistory = trfRes.data;
+    }
+    if (vltRes && !vltRes.error && Array.isArray(vltRes.data)) {
+      state.stiDocumentVault = vltRes.data.map(d => ({
+        ...d,
+        school_id: resolveSchoolId(d.school_id, d.emis_code),
+        emis_code: String(d.emis_code || '').trim()
       }));
     }
     if (fcfgRes && Array.isArray(fcfgRes.data)) {
@@ -1236,10 +1276,11 @@ function matchesActiveSchool(item) {
   return false;
 }
 
-function getVisibleStaff() {
+function getVisibleStaff(includeRetired = false) {
   if (!Array.isArray(state.staff)) state.staff = [];
-  if (!session || session.role === 'deo') return state.staff;
-  return state.staff.filter(matchesActiveSchool);
+  const scoped = (!session || session.role === 'deo') ? state.staff : state.staff.filter(matchesActiveSchool);
+  if (includeRetired) return scoped;
+  return typeof isStaffInactiveOrRetired === 'function' ? scoped.filter(s => !isStaffInactiveOrRetired(s)) : scoped;
 }
 
 function getVisibleVacancies() {
@@ -1960,6 +2001,8 @@ async function attemptLogin(u, p, forceDemo = false, confirmPass = '') {
       if (matched) { session.school_id = matched.id; session.emis_code = matched.emis_code; }
       toast('Connected to Live Supabase Database');
     }
+    const loginSchObj = state.schools.find(s => s.id === session.school_id || s.emis_code === session.emis_code) || sch;
+    if (typeof recordSchoolHeadLastLogin === 'function') recordSchoolHeadLastLogin(loginSchObj);
     enterApp();
     return { ok: true };
   }
@@ -2029,6 +2072,7 @@ function updateDataCollectionBadge() {
     count = (state.customModules || []).length;
   } else if (session.role === 'school') {
     const visible = (state.customModules || []).filter(cm => {
+      if (typeof isDateExpired === 'function' && cm.due_date && isDateExpired(cm.due_date)) return false;
       const targets = Array.isArray(cm.target_schools) ? cm.target_schools : [];
       return targets.length === 0 || targets.includes(session.school_id) || targets.includes(session.emis_code);
     });
@@ -2040,6 +2084,7 @@ function updateDataCollectionBadge() {
   } else {
     badge.classList.add('hidden');
   }
+  if (typeof updateAccordionGroupBadges === 'function') updateAccordionGroupBadges();
 }
 
 function updateNotificationsBadge() {
@@ -2052,6 +2097,7 @@ function updateNotificationsBadge() {
   const myEmis = String(session.emis_code || getSchoolById(session.school_id)?.emis_code || '').trim();
   if (!myEmis) { badge.classList.add('hidden'); return; }
   const unread = (state.notificationsLibrary || []).filter(n => {
+    if (typeof isDateExpired === 'function' && n.expires_at && isDateExpired(n.expires_at)) return false;
     const aud = Array.isArray(n.target_audience) && n.target_audience.length ? n.target_audience : ['Head', 'Teaching', 'Non-Teaching', 'STI'];
     if (!aud.includes('Head')) return false;
     const seenArr = Array.isArray(n.seen_by) ? n.seen_by : [];
@@ -2063,6 +2109,7 @@ function updateNotificationsBadge() {
   } else {
     badge.classList.add('hidden');
   }
+  if (typeof updateAccordionGroupBadges === 'function') updateAccordionGroupBadges();
 }
 
 function refreshRoleSidebarVisibility() {
@@ -2075,20 +2122,32 @@ function refreshRoleSidebarVisibility() {
 
   const showPstCert = typeof canCurrentUserSeePstTraining === 'function' ? canCurrentUserSeePstTraining() : false;
   const allowedByRole = {
-    deo: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'psttraining', 'reports', 'settings'],
-    school: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', ...(showPstCert ? ['psttraining'] : []), 'reports'],
-    staff: ['myprofile', 'notifications', ...(hasAssignedClasses ? ['registry', 'students'] : []), ...(isSti ? ['stileave'] : []), ...(showPstCert ? ['psttraining'] : [])]
+    deo: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', 'stileave', 'notifications', 'datacollection', 'psttraining', 'generatecases', 'docvault', 'mepco', 'reports', 'settings'],
+    school: ['dashboard', 'datahealth', 'schools', 'staff', 'vacancy', 'accounts', 'registry', 'students', 'diary', ...(schoolHasSti ? ['stileave'] : []), 'notifications', 'datacollection', ...(showPstCert ? ['psttraining'] : []), 'generatecases', 'docvault', 'mepco', 'reports'],
+    staff: ['myprofile', 'notifications', ...(hasAssignedClasses ? ['registry', 'students'] : []), ...(isSti ? ['stileave', 'docvault'] : ['docvault']), ...(showPstCert ? ['psttraining'] : [])]
   };
   const allowed = new Set(allowedByRole[role] || allowedByRole.deo);
   document.querySelectorAll('#sidebar-nav .sidebar-link').forEach(btn => {
     btn.classList.toggle('hidden', !allowed.has(btn.dataset.nav));
   });
-  const stuGroup = document.getElementById('students-nav-group');
-  if (stuGroup) {
-    stuGroup.classList.toggle('hidden', !allowed.has('registry') && !allowed.has('students'));
-  }
+  // Teacher CNIC login stays flat; DEO & Head use 4-group collapsible accordion
+  document.querySelectorAll('.nav-accordion-group').forEach(grp => {
+    const grpKey = grp.id.replace('nav-group-', '');
+    const header = grp.querySelector('.nav-group-header');
+    const menu = document.getElementById('nav-group-menu-' + grpKey);
+    const visibleChildren = Array.from(grp.querySelectorAll('.sidebar-link')).filter(b => !b.classList.contains('hidden'));
+    grp.classList.toggle('hidden', visibleChildren.length === 0);
+    if (role === 'staff') {
+      if (header) header.classList.add('hidden');
+      if (menu) { menu.classList.remove('hidden'); menu.classList.remove('pl-3'); }
+    } else {
+      if (header) header.classList.remove('hidden');
+      if (menu) menu.classList.add('pl-3');
+    }
+  });
   updateDataCollectionBadge();
   updateNotificationsBadge();
+  if (typeof updateAccordionGroupBadges === 'function') updateAccordionGroupBadges();
 }
 
 function enterApp(isRestore = false) {
@@ -2138,7 +2197,8 @@ function enterApp(isRestore = false) {
 }
 
 function openSchoolHeadPopup() {
-  const noticesHtml = state.notices.slice(0, 3).map(n => `
+  const activeNotices = state.notices.filter(n => !(typeof isDateExpired === 'function' && n.expires_at && isDateExpired(n.expires_at)));
+  const noticesHtml = activeNotices.slice(0, 3).map(n => `
     <div class="p-3 rounded-xl border ${n.priority==='Urgent'?'bg-rose-50/80 border-rose-200':'bg-slate-50 border-slate-200'}">
       <div class="flex items-center gap-2">
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${n.priority==='Urgent'?'bg-rose-600 text-white':'bg-emerald-700 text-white'}">${escapeHtml(n.priority)}</span>
@@ -2149,9 +2209,12 @@ function openSchoolHeadPopup() {
     </div>
   `).join('');
 
-  const pendingModules = state.customModules.filter(cm =>
-    !state.customSubmissions.some(sub => sub.module_id === cm.id && sub.school_id === session.school_id)
-  );
+  const pendingModules = state.customModules.filter(cm => {
+    if (typeof isDateExpired === 'function' && cm.due_date && isDateExpired(cm.due_date)) return false;
+    const targets = Array.isArray(cm.target_schools) ? cm.target_schools : [];
+    if (targets.length && !targets.includes(session.school_id) && !targets.includes(session.emis_code)) return false;
+    return !state.customSubmissions.some(sub => sub.module_id === cm.id && sub.school_id === session.school_id);
+  });
   const modsHtml = pendingModules.map(cm => `
     <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/70 flex items-center justify-between gap-3">
       <div>
@@ -2189,8 +2252,9 @@ function openSchoolHeadPopup() {
 }
 
 function navigateTo(nav) {
+  if (nav === 'generatecases') return;
   if (nav === 'settings' && session?.role !== 'deo') return toast('Settings are restricted to DEO (SE) Admin', 'error');
-  if (session?.role === 'staff' && !['myprofile', 'notifications', 'registry', 'students', 'stileave', 'psttraining'].includes(nav)) {
+  if (session?.role === 'staff' && !['myprofile', 'notifications', 'registry', 'students', 'stileave', 'psttraining', 'docvault'].includes(nav)) {
     nav = 'myprofile';
   }
   currentNav = nav;
@@ -2201,6 +2265,7 @@ function navigateTo(nav) {
   document.querySelectorAll('.sidebar-link').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.nav === nav);
   });
+  if (typeof syncAccordionSidebarForNav === 'function') syncAccordionSidebarForNav(nav);
   // Close mobile sidebar
   document.getElementById('sidebar').classList.add('-translate-x-full');
   document.getElementById('sidebar-backdrop').classList.add('hidden');
@@ -2220,6 +2285,8 @@ function navigateTo(nav) {
     notifications: ['Notifications & Circulars Library', 'Official BISE, SED, CEO & DEO (SE) Notifications with Preview, Download & Seen Tracking'],
     datacollection: ['Data Collection', 'DEO (SE) Custom Data Demands, Proformas, Nil Submissions & 3-in-1 Defaulter Tracking'],
     psttraining: ['LMS Certificates (PSTs)', 'Auto-QR Verified PESRP LMS Completion Certificates & School/Staff-Wise Defaulter Tracking'],
+    docvault: ['STI / Staff Document Vault', 'Auto-Sorted 5 TB Google Drive Vault, 3 MB Cap, Auto-Blur Rejection & Head Verification'],
+    mepco: ['Monthly MEPCO Electricity Bill', 'Save 14-Digit Reference No. Once for Instant Monthly Bill Viewing & Due Date Tracking'],
     reports: ['Reports & Exports', 'Ready-Made & Custom-Column District/School PDF & Excel Reports'],
     settings: ['Portal Settings', 'Custom Saved Dropdowns, Supabase Connection & Full District Backup']
   };
@@ -2245,6 +2312,8 @@ function navigateTo(nav) {
   else if (nav === 'notifications') renderNotificationsLibrary();
   else if (nav === 'datacollection') renderDataCollection();
   else if (nav === 'psttraining' && typeof renderPstTraining === 'function') renderPstTraining();
+  else if (nav === 'docvault' && typeof renderDocumentVault === 'function') renderDocumentVault();
+  else if (nav === 'mepco' && typeof renderMepcoBillView === 'function') renderMepcoBillView();
   else if (nav === 'reports') renderReports();
   else if (nav === 'settings') renderSettings();
 
@@ -2264,7 +2333,7 @@ const PORTAL_BUILTIN_FIELDS = {
     { key: 'tehsil', label: 'Tehsil' },
     { key: 'group', label: 'Group' },
     { key: 'name', label: 'Full Name' },
-    { key: 'parentage', label: 'Parentage' },
+    { key: 'parentage', label: "Father's Name" },
     { key: 'gender', label: 'Gender' },
     { key: 'designation', label: 'Designation' },
     { key: 'posted_as', label: 'Posted As' },
@@ -2291,7 +2360,16 @@ const PORTAL_BUILTIN_FIELDS = {
     { key: 'inter_district_transfer', label: 'Inter-District Transfer' },
     { key: 'transfer_from_district', label: 'Transfer From District' },
     { key: 'district_joining_date', label: 'Date of Joining in District Muzaffargarh' },
-    { key: 'address', label: 'Present Home Address' }
+    { key: 'address', label: 'Present Home Address' },
+    { key: 'basic_pay', label: 'Basic Pay (Rs.)' },
+    { key: 'gross_pay', label: 'Gross Pay (Rs.)' },
+    { key: 'conveyance_allowance', label: 'Monthly Conveyance Allowance (Rs.)' },
+    { key: 'passport_no', label: 'Passport No.' },
+    { key: 'passport_issue_date', label: 'Passport Issue Date' },
+    { key: 'passport_expiry_date', label: 'Passport Expiry Date' },
+    { key: 'religion', label: 'Religion' },
+    { key: 'sect', label: 'Sect' },
+    { key: 'domicile_district', label: 'Domicile District' }
   ],
   registry: [
     { key: 'enrl_no', label: 'Enrollment / Admission #' },

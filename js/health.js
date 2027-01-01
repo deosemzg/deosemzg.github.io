@@ -504,6 +504,7 @@ function openSchool360Modal(schoolId) {
           <div class="text-[10px] uppercase tracking-wider text-emerald-200 font-bold">EMIS: ${escapeHtml(s.emis_code)} • ${escapeHtml(s.school_gender || '')} • ${escapeHtml(s.na_no || '')} / ${escapeHtml(s.pp_no || '')}</div>
           <h4 class="text-base font-extrabold mt-0.5">${escapeHtml(s.school_name)}</h4>
           <div class="text-xs text-emerald-100 mt-1">Head: <strong>${escapeHtml(s.head_name || '-')}</strong> (${escapeHtml(s.school_post || '')}, BPS-${s.school_post_scale || '-'}) • ${escapeHtml(s.head_phone_whatsapp || 'No Phone')}</div>
+          ${session?.role === 'deo' ? `<div class="text-[11px] text-emerald-200 mt-1 flex flex-wrap items-center gap-2"><span>Last Login: <strong>${escapeHtml(typeof formatPktDateTime === 'function' ? formatPktDateTime(s.last_login_at) : (s.last_login_at || 'Never'))}</strong>${s.last_login_device ? ' • ' + escapeHtml(s.last_login_device) : ''}${s.login_count ? ' • ' + s.login_count + ' login(s)' : ''}</span><button type="button" onclick="startDeoPreviewAsSchool('${s.id}')" class="px-2.5 py-0.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px]">Preview as Head</button></div>` : ''}
         </div>
         <div class="text-right">
           <div class="text-[10px] uppercase text-emerald-200 font-semibold">Data Health Score</div>

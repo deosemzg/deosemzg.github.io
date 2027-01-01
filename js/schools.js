@@ -206,7 +206,7 @@ function renderSchools(searchQuery = '', passFilter = 'All') {
         <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(s.school_name)}</td>
         <td class="px-3 py-2.5">${escapeHtml(s.school_gender)}</td>
         <td class="px-3 py-2.5">${escapeHtml(s.school_post)} (BPS-${s.school_post_scale})</td>
-        <td class="px-3 py-2.5">${escapeHtml(s.head_name)}<div class="text-[11px] text-slate-500 flex items-center">${escapeHtml(s.head_phone_whatsapp)}${renderWaIconBtn(s.head_phone_whatsapp, `Assalam-o-Alaikum ${s.head_name || 'Head'} Sb, (${s.school_name}, EMIS ${s.emis_code}) — Message from Office of DEO (SE) Muzaffargarh.`, 'Message School Head on WhatsApp')}</div></td>
+        <td class="px-3 py-2.5">${escapeHtml(s.head_name)}<div class="text-[11px] text-slate-500 flex items-center">${escapeHtml(s.head_phone_whatsapp)}${renderWaIconBtn(s.head_phone_whatsapp, `Assalam-o-Alaikum ${s.head_name || 'Head'} Sb, (${s.school_name}, EMIS ${s.emis_code}) — Message from Office of DEO (SE) Muzaffargarh.`, 'Message School Head on WhatsApp')}</div>${session.role === 'deo' ? `<div class="text-[10px] text-slate-500 mt-0.5">Last Login: <strong class="text-slate-700">${escapeHtml(typeof formatPktDateTime === 'function' ? formatPktDateTime(s.last_login_at) : (s.last_login_at || 'Never'))}</strong>${s.last_login_device ? ' • ' + escapeHtml(s.last_login_device) : ''}${s.login_count ? ' (' + s.login_count + 'x)' : ''}</div>` : ''}</td>
         <td class="px-3 py-2.5 font-mono">${escapeHtml(s.ddo_code)}${s.ddo_code_2 ? `<div class="text-[11px] text-slate-500">${escapeHtml(s.ddo_code_2)}</div>` : ''}</td>
         <td class="px-3 py-2.5">${s.total_kanal}K-${s.total_marla}M<div class="text-[11px] text-slate-500">Uncov: ${uncovered}M</div></td>
         <td class="px-3 py-2.5">Func: ${s.functional_classrooms} / Non: ${s.non_functional_classrooms}</td>
@@ -215,6 +215,7 @@ function renderSchools(searchQuery = '', passFilter = 'All') {
           <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${s.boundary_wall ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'}">Wall: ${s.boundary_wall ? 'Yes' : 'No'}</span>
         </td>
         <td class="px-3 py-2.5 text-right whitespace-nowrap">
+          ${session.role === 'deo' ? `<button type="button" onclick="startDeoPreviewAsSchool('${s.id}')" class="px-2 py-1 rounded bg-amber-50 hover:bg-amber-500 text-amber-900 hover:text-white border border-amber-300 font-bold mr-1 transition" title="Open this school's Head Portal view without password">Preview as Head</button>` : ''}
           <button type="button" onclick="openSchool360Modal('${s.id}')" class="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 font-bold mr-1 transition" title="Open School 360° Executive Profile Sheet">360°</button>
           <button data-edit-school="${s.id}" class="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-semibold mr-1">Edit</button>
           ${session.role === 'deo' ? `<button data-del-school="${s.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>` : ''}

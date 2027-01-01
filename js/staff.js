@@ -9,7 +9,7 @@ const STAFF_EXPORT_COLS = [
   { label: 'Tehsil', get: r => r.tehsil },
   { label: 'Group', get: r => r.group },
   { label: 'Name', get: r => r.name },
-  { label: 'Parentage', get: r => r.parentage },
+  { label: "Father's Name", get: r => r.parentage },
   { label: 'Gender', get: r => r.gender },
   { label: 'Designation', get: r => r.designation },
   { label: 'Posted As', get: r => r.posted_as },
@@ -43,7 +43,16 @@ const STAFF_EXPORT_COLS = [
   { label: 'Mode of Appointment', get: r => r.mode_of_appointment },
   { label: 'Inter-District Transfer', get: r => r.group === 'STI' ? 'No' : (r.inter_district_transfer || 'No') },
   { label: 'Transfer From District', get: r => r.inter_district_transfer === 'Yes' ? (r.transfer_from_district || '') : '' },
-  { label: 'Date of Joining in District Muzaffargarh', get: r => r.inter_district_transfer === 'Yes' ? formatDateDMY(r.district_joining_date) : '' }
+  { label: 'Date of Joining in District Muzaffargarh', get: r => r.inter_district_transfer === 'Yes' ? formatDateDMY(r.district_joining_date) : '' },
+  { label: 'Basic Pay', get: r => r.basic_pay || '' },
+  { label: 'Gross Pay', get: r => r.gross_pay || '' },
+  { label: 'Conveyance Allowance', get: r => r.conveyance_allowance || '' },
+  { label: 'Passport No', get: r => r.passport_no || '' },
+  { label: 'Passport Issue Date', get: r => formatDateDMY(r.passport_issue_date) },
+  { label: 'Passport Expiry Date', get: r => formatDateDMY(r.passport_expiry_date) },
+  { label: 'Religion', get: r => r.religion || 'Islam (Muslim)' },
+  { label: 'Sect', get: r => r.sect || '' },
+  { label: 'Domicile District', get: r => r.domicile_district || 'Muzaffargarh' }
 ];
 
 function getStaffExportCols() {
@@ -78,6 +87,7 @@ let staffActiveTab = 'directory';
 
 function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
   if (staffActiveTab === 'passwords') return renderStaffPasswordsTab(searchQuery, groupFilter);
+  if (staffActiveTab === 'retired') return renderRetiredStaffTab(searchQuery, groupFilter);
   staffPage = page;
   const all = getVisibleStaff();
   const q = searchQuery.toLowerCase();
@@ -98,7 +108,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
   const rowsHtml = pageItems.map(r => `
     <tr class="hover:bg-slate-50 border-b border-slate-100 text-xs">
       <td class="px-3 py-2.5 font-mono font-bold text-slate-700">${escapeHtml(r.personal_no)}</td>
-      <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(r.name)}<div class="text-[11px] text-slate-500">S/D/o ${escapeHtml(r.parentage)}</div></td>
+      <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(r.name)}<div class="text-[11px] text-slate-500">${escapeHtml(typeof formatFatherRelation === 'function' ? formatFatherRelation(r.gender, r.parentage) : r.parentage)}</div></td>
       <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.group==='STI'?'bg-amber-100 text-amber-800':r.group==='Teaching'?'bg-emerald-100 text-emerald-800':'bg-blue-100 text-blue-800'}">${escapeHtml(r.group)}</span></td>
       <td class="px-3 py-2.5">
         ${escapeHtml(r.designation)} <span class="text-slate-400">(BPS-${r.bps})</span>
@@ -112,6 +122,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       <td class="px-3 py-2.5 text-right whitespace-nowrap">
         ${r.group !== 'Non-Teaching' ? `<button data-assign-cls="${r.id}" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold mr-1" title="Assign Classes/Sections">Classes</button>` : ''}
         <button data-view-staff="${r.id}" class="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold mr-1">View</button>
+        ${session?.role === 'deo' ? `<button data-transfer-staff="${r.id}" class="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold mr-1" title="Transfer, Promote, or Mark Retired">Transfer</button>` : ''}
         <button data-edit-staff="${r.id}" class="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 font-semibold mr-1">Edit</button>
         <button data-del-staff="${r.id}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Delete</button>
       </td>
@@ -124,6 +135,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
       <div class="flex flex-wrap items-center gap-2">
         <button id="stf-tab-dir" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 text-white shadow-sm">Staff Directory (${all.length})</button>
         <button id="stf-tab-pass" class="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">Staff Portal Passwords (${passSetCount}/${all.length} Set)</button>
+        <button id="stf-tab-ret" class="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">Retired / Ex-Staff (${typeof getRetiredOrSeparatedStaff === 'function' ? getRetiredOrSeparatedStaff().length : 0})</button>
       </div>
     <div class="glass-surface rounded-xl shadow-sm overflow-hidden">
       <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -163,7 +175,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
           <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
             <tr>
               <th class="px-3 py-2.5">Personal No</th>
-              <th class="px-3 py-2.5">Name &amp; Parentage</th>
+              <th class="px-3 py-2.5">Name &amp; Father's Name</th>
               <th class="px-3 py-2.5">Group</th>
               <th class="px-3 py-2.5">Designation</th>
               <th class="px-3 py-2.5">School</th>
@@ -189,6 +201,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
 
   document.getElementById('stf-tab-dir')?.addEventListener('click', () => { staffActiveTab = 'directory'; renderStaff(searchQuery, groupFilter, 1); lucide.createIcons(); });
   document.getElementById('stf-tab-pass')?.addEventListener('click', () => { staffActiveTab = 'passwords'; renderStaff(searchQuery, groupFilter, 1); lucide.createIcons(); });
+  document.getElementById('stf-tab-ret')?.addEventListener('click', () => { staffActiveTab = 'retired'; renderStaff(searchQuery, groupFilter, 1); lucide.createIcons(); });
   document.getElementById('stf-search').addEventListener('input', e => {
     const val = e.target.value;
     const pos = e.target.selectionStart;
@@ -295,6 +308,7 @@ function renderStaff(searchQuery = '', groupFilter = 'All', page = 1) {
   });
   document.querySelectorAll('[data-assign-cls]').forEach(b => b.addEventListener('click', () => openAssignClassesModal(b.dataset.assignCls)));
   document.querySelectorAll('[data-view-staff]').forEach(b => b.addEventListener('click', () => openStaffProfileModal(b.dataset.viewStaff)));
+  document.querySelectorAll('[data-transfer-staff]').forEach(b => b.addEventListener('click', () => openStaffTransferModal(b.dataset.transferStaff)));
   document.querySelectorAll('[data-edit-staff]').forEach(b => b.addEventListener('click', () => openStaffModal(b.dataset.editStaff)));
   document.querySelectorAll('[data-del-staff]').forEach(b => b.addEventListener('click', () => {
     confirmAction('Delete Staff Member', 'Are you sure you want to delete this staff record?', () => {
@@ -364,7 +378,7 @@ function openStaffModal(staffId) {
         <input id="st-name" required value="${escapeHtml(r.name)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div data-field-wrap="parentage">
-        <label data-field-label="parentage" class="block font-semibold text-slate-600 mb-1">Parentage</label>
+        <label data-field-label="parentage" class="block font-semibold text-slate-600 mb-1">Father's Name (S/O or D/O Only)</label>
         <input id="st-parent" value="${escapeHtml(r.parentage)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
       </div>
       <div data-field-wrap="gender">
@@ -526,6 +540,20 @@ function openStaffModal(staffId) {
       <div data-field-wrap="address" class="sm:col-span-2 lg:col-span-3">
         <label data-field-label="address" class="block font-semibold text-slate-600 mb-1">Present Home Address</label>
         <input id="st-addr" value="${escapeHtml(r.address)}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div class="sm:col-span-2 lg:col-span-3 pt-3 border-t border-slate-200">
+        <div class="text-xs font-extrabold text-emerald-900 uppercase tracking-wider mb-2">Official Case &amp; Pay Profile (Permanent Fields)</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div data-field-wrap="basic_pay"><label class="block font-semibold text-slate-600 mb-1">Basic Pay (Rs.)</label><input id="st-basic-pay" type="number" min="0" value="${escapeHtml(r.basic_pay || '')}" placeholder="e.g. 58400" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="gross_pay"><label class="block font-semibold text-slate-600 mb-1">Gross Pay (Rs.)</label><input id="st-gross-pay" type="number" min="0" value="${escapeHtml(r.gross_pay || '')}" placeholder="e.g. 112500" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="conveyance_allowance"><label class="block font-semibold text-slate-600 mb-1">Monthly Conveyance Allowance (Rs.)</label><input id="st-conv-allow" type="number" min="0" value="${escapeHtml(r.conveyance_allowance || '')}" placeholder="e.g. 5000" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="passport_no"><label class="block font-semibold text-slate-600 mb-1">Passport No. (Optional)</label><input id="st-passport-no" value="${escapeHtml(r.passport_no || '')}" placeholder="e.g. AB1234567" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" /></div>
+          <div data-field-wrap="passport_issue_date"><label class="block font-semibold text-slate-600 mb-1">Passport Issue Date</label><input id="st-passport-issue" type="date" value="${escapeHtml(r.passport_issue_date || '')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="passport_expiry_date"><label class="block font-semibold text-slate-600 mb-1">Passport Expiry Date</label><input id="st-passport-expiry" type="date" value="${escapeHtml(r.passport_expiry_date || '')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="religion"><label class="block font-semibold text-slate-600 mb-1">Religion</label><input id="st-religion" value="${escapeHtml(r.religion || 'Islam (Muslim)')}" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="sect"><label class="block font-semibold text-slate-600 mb-1">Sect (Optional)</label><input id="st-sect" value="${escapeHtml(r.sect || '')}" placeholder="Optional" class="w-full px-3 py-2 border border-slate-300 rounded-lg" /></div>
+          <div data-field-wrap="domicile_district"><label class="block font-semibold text-slate-600 mb-1">Domicile District</label><select id="st-domicile" class="w-full px-3 py-2 border border-slate-300 rounded-lg">${ALL_PUNJAB_DISTRICTS.map(d => `<option value="${d}" ${(r.domicile_district || 'Muzaffargarh')===d?'selected':''}>${d}</option>`).join('')}</select></div>
+        </div>
       </div>
       ${renderDeoGlobalCustomFieldsHtml('staff', r.custom_fields, r.group)}
       <div class="sm:col-span-2 lg:col-span-3 pt-3 border-t border-slate-200">
@@ -737,6 +765,16 @@ function openStaffModal(staffId) {
       inter_district_transfer: grp === 'STI' ? 'No' : (document.getElementById('st-inter-dist')?.value || 'No'),
       transfer_from_district: (grp !== 'STI' && document.getElementById('st-inter-dist')?.value === 'Yes') ? (document.getElementById('st-transfer-dist')?.value || '') : '',
       district_joining_date: (grp !== 'STI' && document.getElementById('st-inter-dist')?.value === 'Yes') ? (document.getElementById('st-dist-join-date')?.value || '') : '',
+      basic_pay: Number(document.getElementById('st-basic-pay')?.value || 0),
+      gross_pay: Number(document.getElementById('st-gross-pay')?.value || 0),
+      conveyance_allowance: Number(document.getElementById('st-conv-allow')?.value || 0),
+      passport_no: (document.getElementById('st-passport-no')?.value || '').trim(),
+      passport_issue_date: document.getElementById('st-passport-issue')?.value || '',
+      passport_expiry_date: document.getElementById('st-passport-expiry')?.value || '',
+      religion: (document.getElementById('st-religion')?.value || 'Islam (Muslim)').trim(),
+      sect: (document.getElementById('st-sect')?.value || '').trim(),
+      domicile_district: document.getElementById('st-domicile')?.value || 'Muzaffargarh',
+      service_status: r.service_status || 'Active',
       portal_password: r.portal_password || '',
       portal_password_updated_at: r.portal_password_updated_at || '',
       assigned_classes: grp === 'Non-Teaching' ? [] : (Array.isArray(r.assigned_classes) ? r.assigned_classes : []),
@@ -745,6 +783,16 @@ function openStaffModal(staffId) {
     rec.custom_fields.__inter_district_transfer = rec.inter_district_transfer;
     rec.custom_fields.__transfer_from_district = rec.transfer_from_district;
     rec.custom_fields.__district_joining_date = rec.district_joining_date;
+    rec.custom_fields.__basic_pay = rec.basic_pay;
+    rec.custom_fields.__gross_pay = rec.gross_pay;
+    rec.custom_fields.__conveyance_allowance = rec.conveyance_allowance;
+    rec.custom_fields.__passport_no = rec.passport_no;
+    rec.custom_fields.__passport_issue_date = rec.passport_issue_date;
+    rec.custom_fields.__passport_expiry_date = rec.passport_expiry_date;
+    rec.custom_fields.__religion = rec.religion;
+    rec.custom_fields.__sect = rec.sect;
+    rec.custom_fields.__domicile_district = rec.domicile_district;
+    rec.custom_fields.__service_status = rec.service_status;
 
     const schObj = getSchoolById(rec.school_id);
     rec.emis_code = schObj?.emis_code || r.emis_code || '';
@@ -792,6 +840,16 @@ function openStaffModal(staffId) {
       inter_district_transfer: rec.inter_district_transfer || 'No',
       transfer_from_district: rec.transfer_from_district || null,
       district_joining_date: rec.district_joining_date || null,
+      basic_pay: rec.basic_pay || 0,
+      gross_pay: rec.gross_pay || 0,
+      conveyance_allowance: rec.conveyance_allowance || 0,
+      passport_no: rec.passport_no || '',
+      passport_issue_date: rec.passport_issue_date || '',
+      passport_expiry_date: rec.passport_expiry_date || '',
+      religion: rec.religion || 'Islam (Muslim)',
+      sect: rec.sect || '',
+      domicile_district: rec.domicile_district || 'Muzaffargarh',
+      service_status: rec.service_status || 'Active',
       assigned_classes: rec.assigned_classes,
       custom_fields: rec.custom_fields
     };
@@ -806,6 +864,7 @@ function openStaffModal(staffId) {
         delete fb1.inter_district_transfer;
         delete fb1.transfer_from_district;
         delete fb1.district_joining_date;
+        ['basic_pay','gross_pay','conveyance_allowance','passport_no','passport_issue_date','passport_expiry_date','religion','sect','domicile_district','service_status'].forEach(k => delete fb1[k]);
         if (!fb1.date_of_birth) fb1.date_of_birth = '1990-01-01';
         ok = await sbWrite('staff', fb1);
       }
@@ -815,6 +874,7 @@ function openStaffModal(staffId) {
         delete fb2.inter_district_transfer;
         delete fb2.transfer_from_district;
         delete fb2.district_joining_date;
+        ['basic_pay','gross_pay','conveyance_allowance','passport_no','passport_issue_date','passport_expiry_date','religion','sect','domicile_district','service_status'].forEach(k => delete fb2[k]);
         delete fb2.custom_fields;
         if (!fb2.date_of_birth) fb2.date_of_birth = '1990-01-01';
         ok = await sbWrite('staff', fb2);
@@ -1142,7 +1202,7 @@ function renderMyStaffProfile() {
 
   const fields = [
     ['Full Name', me.name],
-    ['Father / Husband Name', me.parentage],
+    ["Father's Name", me.parentage],
     ['CNIC (Login ID)', formatCNICDash(me.cnic)],
     ['Personal No', me.personal_no || '-'],
     ['Group', me.group],
@@ -1430,5 +1490,312 @@ function openStiLeaveModal(schoolStis, me) {
     renderStiLeaves();
     lucide.createIcons();
     toast(isStaff ? 'C-Leave application submitted to School Head ✓' : 'STI C-Leave recorded ✓');
+  });
+}
+
+
+// ============================================================================
+// v2.7: RETIRED / EX-STAFF ARCHIVE TAB & TRANSFER / PROMOTION MODAL
+// ============================================================================
+function renderRetiredStaffTab(searchQuery = '', groupFilter = 'All') {
+  const retired = typeof getRetiredOrSeparatedStaff === 'function' ? getRetiredOrSeparatedStaff() : [];
+  const activeAll = getVisibleStaff();
+  const passSetCount = activeAll.filter(x => x.portal_password && String(x.portal_password).trim()).length;
+  const schoolMap = new Map(state.schools.map(s => [s.id, s.school_name]));
+  const q = (searchQuery || '').toLowerCase();
+
+  const list = retired.filter(r => {
+    if (groupFilter !== 'All' && r.group !== groupFilter) return false;
+    if (!q) return true;
+    return (r.name || '').toLowerCase().includes(q) ||
+      (r.personal_no || '').toLowerCase().includes(q) ||
+      (r.cnic || '').includes(q) ||
+      (schoolMap.get(r.school_id) || '').toLowerCase().includes(q);
+  });
+
+  const rowsHtml = list.map(r => {
+    const statusLabel = typeof getStaffServiceStatusLabel === 'function' ? getStaffServiceStatusLabel(r) : (r.service_status || 'Retired');
+    const retDate = typeof getEffectiveRetirementDate === 'function' ? getEffectiveRetirementDate(r) : calcRetirementDate(r.dob);
+    return `
+      <tr class="hover:bg-slate-50 border-b border-slate-100 text-xs">
+        <td class="px-3 py-2.5 font-mono font-bold text-slate-600">${escapeHtml(r.personal_no)}</td>
+        <td class="px-3 py-2.5 font-semibold text-slate-900">${escapeHtml(r.name)}<div class="text-[11px] text-slate-500">${escapeHtml(typeof formatFatherRelation === 'function' ? formatFatherRelation(r.gender, r.parentage) : r.parentage)}</div></td>
+        <td class="px-3 py-2.5">${escapeHtml(r.designation)} <span class="text-slate-400">(BPS-${r.bps})</span></td>
+        <td class="px-3 py-2.5">${escapeHtml(schoolMap.get(r.school_id) || '-')}</td>
+        <td class="px-3 py-2.5 font-mono">${escapeHtml(r.cnic || '-')}</td>
+        <td class="px-3 py-2.5">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">${escapeHtml(statusLabel)}</span>
+          <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(formatDateDMY(r.separation_date || retDate) || '-')}</div>
+        </td>
+        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+          <button data-edit-ret-staff="${r.id}" class="px-2 py-1 rounded bg-slate-100 hover:bg-emerald-100 text-slate-700 font-semibold mr-1" title="Edit DOB or Details">Edit</button>
+          ${session?.role === 'deo' ? `<button data-restore-staff="${r.id}" class="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold" title="Set service status back to Active">Restore Active</button>` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  document.getElementById('main-content').innerHTML = `
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="stf-tab-dir" class="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">Active Staff (${activeAll.length})</button>
+        <button id="stf-tab-pass" class="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">Staff Portal Passwords (${passSetCount}/${activeAll.length} Set)</button>
+        <button id="stf-tab-ret" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white shadow-sm">Retired / Ex-Staff (${retired.length})</button>
+      </div>
+      <div class="glass-surface rounded-xl shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <input id="stf-ret-search" value="${escapeHtml(searchQuery)}" placeholder="Search retired/ex-staff by Name, CNIC, Personal No, School..." class="w-full max-w-xs px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+          <div class="text-[11px] text-slate-500">Staff reaching age 60 are automatically archived here (removed from active school rosters &amp; pending counts).</div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+              <tr>
+                <th class="px-3 py-2.5">Personal No</th>
+                <th class="px-3 py-2.5">Name &amp; Father's Name</th>
+                <th class="px-3 py-2.5">Designation</th>
+                <th class="px-3 py-2.5">Last School</th>
+                <th class="px-3 py-2.5">CNIC</th>
+                <th class="px-3 py-2.5">Status &amp; Date</th>
+                <th class="px-3 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml || '<tr><td colspan="7" class="p-6 text-center text-xs text-slate-400">No retired or separated staff records.</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('stf-tab-dir')?.addEventListener('click', () => { staffActiveTab = 'directory'; renderStaff('', groupFilter, 1); lucide.createIcons(); });
+  document.getElementById('stf-tab-pass')?.addEventListener('click', () => { staffActiveTab = 'passwords'; renderStaff('', groupFilter, 1); lucide.createIcons(); });
+  document.getElementById('stf-ret-search')?.addEventListener('input', e => {
+    const pos = e.target.selectionStart;
+    renderRetiredStaffTab(e.target.value, groupFilter);
+    const inp = document.getElementById('stf-ret-search');
+    if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+  });
+  document.querySelectorAll('[data-edit-ret-staff]').forEach(b => b.addEventListener('click', () => openStaffModal(b.dataset.editRetStaff)));
+  document.querySelectorAll('[data-restore-staff]').forEach(b => b.addEventListener('click', async () => {
+    const st = state.staff.find(x => x.id === b.dataset.restoreStaff);
+    if (!st) return;
+    st.service_status = 'Active';
+    st.separation_date = '';
+    st.separation_remarks = '';
+    if (!st.custom_fields) st.custom_fields = {};
+    st.custom_fields.__service_status = 'Active';
+    saveState();
+    await sbUpdate('staff', st.id, { service_status: 'Active', separation_date: '', separation_remarks: '', custom_fields: st.custom_fields });
+    renderRetiredStaffTab(searchQuery, groupFilter);
+    toast(isStaffAutoRetired(st) ? 'Status set to Active — note: DOB still shows age 60+; edit DOB if it was a typo.' : `${st.name} restored to Active Staff ✓`, 'info');
+  }));
+  lucide.createIcons();
+}
+
+function openStaffTransferModal(staffId) {
+  const st = state.staff.find(x => x.id === staffId);
+  if (!st) return;
+  const curSch = getSchoolById(st.school_id);
+  const todayIso = typeof getTodayIsoPKT === 'function' ? getTodayIsoPKT() : new Date().toISOString().split('T')[0];
+
+  openModal(`Transfer / Promotion / Status — ${st.name}`, `
+    <form id="stf-transfer-form" class="space-y-4 text-xs">
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div><strong>Employee:</strong> ${escapeHtml(st.name)} (${escapeHtml(typeof formatFatherRelation === 'function' ? formatFatherRelation(st.gender, st.parentage) : st.parentage)})</div>
+        <div><strong>Current Post:</strong> ${escapeHtml(st.designation)} (BPS-${st.bps})</div>
+        <div class="sm:col-span-2"><strong>Current School:</strong> ${escapeHtml(curSch?.school_name || '-')} (${escapeHtml(curSch?.emis_code || st.emis_code || '')})</div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">Action Type *</label>
+        <select id="trf-action" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-semibold">
+          <option value="Transfer">Transfer to Another School (Muzaffargarh 124 Schools)</option>
+          <option value="Retired">Mark Retired (Remove from Active School)</option>
+          <option value="Transferred Out">Mark Transferred Out of District</option>
+          <option value="Resigned">Mark Resigned / Separated</option>
+        </select>
+      </div>
+
+      <div id="trf-school-section" class="space-y-3 p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200">
+        <div>
+          <label class="block font-bold text-emerald-950 mb-1">New Target School (Muzaffargarh) *</label>
+          <select id="trf-new-school" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            ${state.schools.map(s => `<option value="${s.id}" ${s.id === st.school_id ? 'selected' : ''}>${escapeHtml(s.emis_code)} — ${escapeHtml(s.school_name)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-emerald-950 mb-1">Date of Joining in New School *</label>
+          <input id="trf-join-date" type="date" required value="${todayIso}" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white" />
+        </div>
+        <label class="flex items-center gap-2 pt-1 cursor-pointer font-bold text-indigo-900">
+          <input id="trf-is-promo" type="checkbox" class="w-4 h-4 accent-indigo-700" />
+          <span>In Case of Promotion (Update Designation, Posted As &amp; BPS)</span>
+        </label>
+        <div id="trf-promo-fields" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-emerald-200">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">New Designation *</label>
+            <input id="trf-new-desig" value="${escapeHtml(st.designation || '')}" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">New Posted As</label>
+            <input id="trf-new-posted" value="${escapeHtml(st.posted_as || st.designation || '')}" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">New BPS *</label>
+            <input id="trf-new-bps" type="number" min="1" max="22" value="${Number(st.bps || 14)}" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white" />
+          </div>
+        </div>
+      </div>
+
+      <div id="trf-sep-section" class="hidden space-y-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+        <div>
+          <label class="block font-bold text-amber-950 mb-1">Effective Date *</label>
+          <input id="trf-sep-date" type="date" value="${todayIso}" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Order / Notification No. (Optional)</label>
+          <input id="trf-order-no" placeholder="e.g. 1425/DEO(SE)/MZG" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Order Date (Optional)</label>
+          <input id="trf-order-date" type="date" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Remarks (Optional)</label>
+        <input id="trf-remarks" placeholder="Optional transfer / promotion / relieving note..." class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
+        <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold">Save &amp; Update Record</button>
+      </div>
+    </form>
+  `, 'max-w-xl');
+
+  document.getElementById('trf-action').addEventListener('change', e => {
+    const isTrf = e.target.value === 'Transfer';
+    document.getElementById('trf-school-section').classList.toggle('hidden', !isTrf);
+    document.getElementById('trf-sep-section').classList.toggle('hidden', isTrf);
+    document.getElementById('trf-join-date').required = isTrf;
+  });
+  document.getElementById('trf-is-promo').addEventListener('change', e => {
+    document.getElementById('trf-promo-fields').classList.toggle('hidden', !e.target.checked);
+  });
+
+  document.getElementById('stf-transfer-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const action = document.getElementById('trf-action').value;
+    const orderNo = document.getElementById('trf-order-no').value.trim();
+    const orderDate = document.getElementById('trf-order-date').value || '';
+    const remarks = document.getElementById('trf-remarks').value.trim();
+    if (!st.custom_fields) st.custom_fields = {};
+
+    const hist = {
+      id: crypto.randomUUID ? crypto.randomUUID() : ('trf-' + Date.now()),
+      staff_id: st.id,
+      staff_name: st.name,
+      personal_no: st.personal_no || '',
+      cnic_no: st.cnic || '',
+      action_type: action,
+      from_school_id: st.school_id || '',
+      from_emis_code: curSch?.emis_code || st.emis_code || '',
+      from_school_name: curSch?.school_name || '',
+      to_school_id: st.school_id || '',
+      to_emis_code: curSch?.emis_code || st.emis_code || '',
+      to_school_name: curSch?.school_name || '',
+      old_designation: st.designation || '',
+      new_designation: st.designation || '',
+      old_bps: Number(st.bps || 0),
+      new_bps: Number(st.bps || 0),
+      joining_date: '',
+      order_no: orderNo,
+      order_date: orderDate,
+      remarks,
+      recorded_at: new Date().toISOString()
+    };
+
+    if (action === 'Transfer') {
+      const targetSchId = document.getElementById('trf-new-school').value;
+      const targetSch = getSchoolById(targetSchId);
+      const joinDate = document.getElementById('trf-join-date').value;
+      const isPromo = document.getElementById('trf-is-promo').checked;
+      if (!targetSch) return toast('Please select target school', 'error');
+      if (!joinDate) return toast('New School Date of Joining is required', 'error');
+
+      const emisPrefix = String(targetSch.emis_code || '').slice(0, 4);
+      const tehsilMap = { '3231': 'Alipur', '3232': 'Kot Addu', '3233': 'Muzaffargarh', '3234': 'Jatoi' };
+      const newTehsil = tehsilMap[emisPrefix] || st.tehsil || 'Muzaffargarh';
+
+      st.school_id = targetSch.id;
+      st.emis_code = targetSch.emis_code;
+      st.tehsil = newTehsil;
+      st.ddo_code = targetSch.ddo_code || st.ddo_code;
+      st.present_school_date = joinDate;
+      st.assigned_classes = [];
+
+      const patch = {
+        school_id: st.school_id,
+        emis_code: st.emis_code,
+        tehsil: st.tehsil,
+        ddo_code: st.ddo_code,
+        date_of_joining_present_school: joinDate,
+        assigned_classes: []
+      };
+
+      if (isPromo) {
+        const nd = document.getElementById('trf-new-desig').value.trim() || st.designation;
+        const np = document.getElementById('trf-new-posted').value.trim() || nd;
+        const nb = Math.min(22, Math.max(1, Number(document.getElementById('trf-new-bps').value || st.bps)));
+        st.designation = nd;
+        st.posted_as = np;
+        st.bps = nb;
+        st.current_post_date = joinDate;
+        st.channel = 'Promotee';
+        patch.designation = nd;
+        patch.posted_as = np;
+        patch.bps = nb;
+        patch.current_post_joining_date = joinDate;
+        patch.appointment_channel = 'Promotee';
+        hist.action_type = 'Transfer & Promotion';
+        hist.new_designation = nd;
+        hist.new_bps = nb;
+      }
+
+      hist.to_school_id = targetSch.id;
+      hist.to_emis_code = targetSch.emis_code;
+      hist.to_school_name = targetSch.school_name;
+      hist.joining_date = joinDate;
+
+      await sbUpdate('staff', st.id, patch);
+    } else {
+      const sepDate = document.getElementById('trf-sep-date').value || todayIso;
+      st.service_status = action;
+      st.separation_date = sepDate;
+      st.separation_remarks = remarks;
+      st.custom_fields.__service_status = action;
+      st.custom_fields.__separation_date = sepDate;
+      st.custom_fields.__separation_remarks = remarks;
+      hist.joining_date = sepDate;
+      await sbUpdate('staff', st.id, {
+        service_status: action,
+        separation_date: sepDate,
+        separation_remarks: remarks,
+        custom_fields: st.custom_fields
+      });
+    }
+
+    if (!Array.isArray(state.staffTransferHistory)) state.staffTransferHistory = [];
+    state.staffTransferHistory.unshift(hist);
+    sbWrite('staff_transfer_history', hist).catch(() => {});
+    saveState();
+    closeModal();
+    renderStaff();
+    lucide.createIcons();
+    toast(action === 'Transfer' ? `${st.name} transferred & updated ✓` : `${st.name} moved to Retired / Ex-Staff archive ✓`);
   });
 }

@@ -13,6 +13,7 @@ function renderDataCollection(searchQuery = '') {
   const visibleModules = isDeo
     ? state.customModules
     : state.customModules.filter(cm => {
+        if (typeof isDateExpired === 'function' && cm.due_date && isDateExpired(cm.due_date)) return false;
         const targets = Array.isArray(cm.target_schools) ? cm.target_schools : [];
         return targets.length === 0 || targets.includes(session.school_id) || targets.includes(session.emis_code);
       });
@@ -52,7 +53,7 @@ function renderDataCollection(searchQuery = '') {
               ${isTargeted ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">Targeted: ${totalCount}</span>` : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">All 124 Schools</span>'}
               ${cm.allow_nil ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Nil Gate</span>` : ''}
             </div>
-            <span class="text-[11px] font-semibold text-slate-500">Due: ${escapeHtml(cm.due_date ? formatDateDMY(cm.due_date) : 'Open')}</span>
+            <span class="text-[11px] font-semibold ${(typeof isDateExpired === 'function' && cm.due_date && isDateExpired(cm.due_date)) ? 'text-rose-600' : 'text-slate-500'}">Due: ${escapeHtml(cm.due_date ? formatDateDMY(cm.due_date) : 'Open')}${(isDeo && typeof isDateExpired === 'function' && cm.due_date && isDateExpired(cm.due_date)) ? ' (Expired • Hidden from Heads)' : ''}</span>
           </div>
           <h4 class="text-sm font-extrabold text-slate-900 mt-2 leading-snug">${escapeHtml(cm.title)}</h4>
           ${cm.description ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(cm.description)}</p>` : ''}
@@ -68,6 +69,7 @@ function renderDataCollection(searchQuery = '') {
           ${isDeo ? `
             <span class="text-xs font-semibold text-slate-700">Submitted: <strong class="text-emerald-700">${submittedCount}/${totalCount}</strong> (${pct}%) | Pending: <strong class="text-rose-600">${pendingCount}</strong></span>
             <div class="flex flex-wrap gap-1.5">
+              <button data-ext-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold" title="Extend Due Date">Extend Date</button>
               <button data-edit-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 text-xs font-semibold">Edit</button>
               <button data-dup-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold" title="Duplicate Demand">⧉ Duplicate</button>
               <button data-del-cm="${cm.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Delete</button>
@@ -75,7 +77,7 @@ function renderDataCollection(searchQuery = '') {
             </div>
           ` : `
             <span class="text-xs font-bold ${mySub ? 'text-emerald-700' : 'text-rose-600'}">${mySub ? (mySub.data?._is_nil ? `✓ Submitted Nil (${mySub.submitted_at})` : `✓ Submitted (${mySub.submitted_at})`) : '⏳ Pending Submission'}</span>
-            <button data-fill-cm="${cm.id}" class="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">${mySub ? 'Update Submission' : 'Fill & Submit'}</button>
+            ${(mySub && cm.submission_mode === 'single_locked') ? `<span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">Locked After Submit</span>` : `<button data-fill-cm="${cm.id}" class="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold">${mySub ? (cm.submission_mode === 'multiple_allowed' ? 'Add / Edit Entry' : 'Update Submission') : 'Fill & Submit'}</button>`}
           `}
         </div>
       </div>
@@ -123,6 +125,17 @@ function renderDataCollection(searchQuery = '') {
     toast('Data Collection refreshed ✓');
   });
   document.getElementById('btn-create-cm')?.addEventListener('click', () => openCreateCustomModuleModal(null));
+  document.querySelectorAll('[data-ext-cm]').forEach(b => b.addEventListener('click', async () => {
+    const cm = state.customModules.find(m => m.id === b.dataset.extCm);
+    if (!cm) return;
+    const next = prompt('Enter new Due Date (YYYY-MM-DD) or leave blank for Open:', cm.due_date || '');
+    if (next === null) return;
+    cm.due_date = next.trim();
+    saveState();
+    await sbUpdate('custom_modules', cm.id, { due_date: cm.due_date || null });
+    renderDataCollection(searchQuery); updateDataCollectionBadge();
+    toast('Due date updated ✓');
+  }));
   document.querySelectorAll('[data-edit-cm]').forEach(b => b.addEventListener('click', () => openCreateCustomModuleModal(b.dataset.editCm)));
   document.querySelectorAll('[data-dup-cm]').forEach(b => b.addEventListener('click', async () => {
     const orig = state.customModules.find(m => m.id === b.dataset.dupCm);
@@ -259,8 +272,11 @@ function openCreateCustomModuleModal(moduleId = null) {
             <option value="number" ${c.type==='number'?'selected':''}>Number</option>
             <option value="yesno" ${c.type==='yesno'?'selected':''}>Yes / No</option>
             <option value="date" ${c.type==='date'?'selected':''}>Date</option>
+            <option value="dropdown" ${c.type==='dropdown'?'selected':''}>Dropdown (Single)</option>
+            <option value="multiselect" ${c.type==='multiselect'?'selected':''}>Multi-Select (Checkboxes)</option>
             <option value="file" ${c.type==='file'?'selected':''}>File (PDF / JPEG)</option>
           </select>
+          ${(c.type==='dropdown'||c.type==='multiselect') ? `<input data-col-opts="${i}" value="${escapeHtml(c.options || '')}" placeholder="Options (comma-separated, e.g. Opt 1, Opt 2)" class="flex-1 min-w-[160px] px-2.5 py-1.5 border border-indigo-300 rounded-lg text-xs bg-white" />` : ''}
           ${c.type==='file' ? `<select data-col-max="${i}" class="px-2 py-1.5 border border-emerald-400 rounded-lg text-xs bg-white"><option value="1" ${Number(c.maxMB||2)===1?'selected':''}>1 MB</option><option value="2" ${Number(c.maxMB||2)===2?'selected':''}>2 MB</option></select>` : ''}
           <label class="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-slate-200 text-[11px] font-semibold cursor-pointer" title="Mandatory field">
             <input type="checkbox" data-col-req="${i}" ${c.required !== false ? 'checked' : ''} class="accent-rose-600" /> <span class="text-rose-700">Req *</span>
@@ -291,6 +307,7 @@ function openCreateCustomModuleModal(moduleId = null) {
       renderCols();
     }));
     document.querySelectorAll('[data-col-max]').forEach(sel => sel.addEventListener('change', e => cols[sel.dataset.colMax].maxMB = Number(e.target.value)));
+    document.querySelectorAll('[data-col-opts]').forEach(inp => inp.addEventListener('input', e => cols[inp.dataset.colOpts].options = e.target.value));
     document.querySelectorAll('[data-col-req]').forEach(cb => cb.addEventListener('change', e => cols[cb.dataset.colReq].required = e.target.checked));
     document.querySelectorAll('[data-col-ifkey]').forEach(sel => sel.addEventListener('change', e => {
       cols[sel.dataset.colIfkey].show_if_key = e.target.value;
@@ -341,7 +358,19 @@ function openCreateCustomModuleModal(moduleId = null) {
             <label class="inline-flex items-center gap-1 cursor-pointer font-semibold"><input type="radio" name="cm-tgt" value="selected" ${targetMode==='selected'?'checked':''} /> Selected Schools Only (<span id="cm-tgt-cnt">${selectedTargets.size}</span>)</label>
           </div>
         </div>
-        <div id="cm-tgt-box" class="${targetMode==='selected'?'':'hidden'} space-y-1.5">
+        <div id="cm-tgt-box" class="${targetMode==='selected'?'':'hidden'} space-y-2">
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="font-bold text-indigo-900">Presets:</span>
+            <button type="button" data-tgt-preset="boys" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">Boys</button>
+            <button type="button" data-tgt-preset="girls" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">Girls</button>
+            <button type="button" data-tgt-preset="hss" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">HSS</button>
+            <button type="button" data-tgt-preset="3233" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">Muzaffargarh</button>
+            <button type="button" data-tgt-preset="3231" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">Alipur</button>
+            <button type="button" data-tgt-preset="3234" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">Jatoi</button>
+            <button type="button" data-tgt-preset="3232" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 font-semibold">Kot Addu</button>
+            <button type="button" id="cm-tgt-invert" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold">⇄ Invert / Exclude</button>
+            <button type="button" id="cm-tgt-clear" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Clear</button>
+          </div>
           <input id="cm-tgt-search" placeholder="Filter schools by name or EMIS..." class="w-full px-2.5 py-1.5 border border-indigo-200 rounded-lg bg-white text-xs" />
           <div id="cm-tgt-list" class="max-h-36 overflow-y-auto bg-white rounded-lg border border-indigo-100 p-2 grid grid-cols-1 sm:grid-cols-2 gap-1"></div>
         </div>
@@ -360,6 +389,27 @@ function openCreateCustomModuleModal(moduleId = null) {
         <input id="cm-link-head" type="checkbox" ${existing ? (existing.link_head !== false ? 'checked' : '') : 'checked'} class="w-4 h-4 accent-emerald-700" />
         <span class="font-semibold text-emerald-950">Link Head Info (Verify &amp; auto-update Head Name, Phone/WhatsApp &amp; Post on submission)</span>
       </label>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Submission Lock / Edit Control</label>
+          <select id="cm-sub-mode" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs">
+            <option value="single_editable" ${(existing?.submission_mode||'single_editable')==='single_editable'?'selected':''}>Single — Editable Until Due Date</option>
+            <option value="single_locked" ${existing?.submission_mode==='single_locked'?'selected':''}>Single — Locked Immediately After Submit</option>
+            <option value="multiple_allowed" ${existing?.submission_mode==='multiple_allowed'?'selected':''}>Multiple Entries Allowed</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Row Mode</label>
+          <select id="cm-row-mode" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs">
+            <option value="single" ${(existing?.row_mode||'single')==='single'?'selected':''}>Standard Single Form</option>
+            <option value="repeatable" ${existing?.row_mode==='repeatable'?'selected':''}>Repeatable Multi-Row Table (+ Add Row)</option>
+          </select>
+        </div>
+        <div id="cm-fixed-rows-wrap" class="sm:col-span-2 ${existing?.row_mode==='repeatable'?'':'hidden'}">
+          <label class="block font-semibold text-slate-600 mb-1">Optional Pre-Filled Fixed Row Labels (comma-separated, e.g. 9th Science, 10th Science, 9th Arts)</label>
+          <input id="cm-fixed-rows" value="${escapeHtml((existing?.fixed_row_labels || []).join(', '))}" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs" placeholder="Leave blank for open + Add Row table" />
+        </div>
+      </div>
 
       <div>
         <div class="flex items-center justify-between mb-2">
@@ -395,6 +445,36 @@ function openCreateCustomModuleModal(moduleId = null) {
     document.getElementById('cm-tgt-box').classList.toggle('hidden', targetMode !== 'selected');
   }));
   document.getElementById('cm-tgt-search').addEventListener('input', e => renderTargetList(e.target.value));
+  document.getElementById('cm-row-mode')?.addEventListener('change', e => {
+    document.getElementById('cm-fixed-rows-wrap')?.classList.toggle('hidden', e.target.value !== 'repeatable');
+  });
+  document.querySelectorAll('[data-tgt-preset]').forEach(b => b.addEventListener('click', () => {
+    const p = b.dataset.tgtPreset;
+    selectedTargets.clear();
+    state.schools.forEach(s => {
+      const g = String(s.school_gender || '').toLowerCase();
+      const n = String(s.school_name || '').toLowerCase();
+      const e = String(s.emis_code || '');
+      if (p === 'boys' && g.includes('male') && !g.includes('female')) selectedTargets.add(s.id);
+      else if (p === 'girls' && g.includes('female')) selectedTargets.add(s.id);
+      else if (p === 'hss' && (n.includes('hss') || n.includes('higher secondary'))) selectedTargets.add(s.id);
+      else if (/^323\d$/.test(p) && e.startsWith(p)) selectedTargets.add(s.id);
+    });
+    document.getElementById('cm-tgt-cnt').textContent = selectedTargets.size;
+    renderTargetList(document.getElementById('cm-tgt-search').value);
+  }));
+  document.getElementById('cm-tgt-invert')?.addEventListener('click', () => {
+    const next = new Set();
+    state.schools.forEach(s => { if (!selectedTargets.has(s.id)) next.add(s.id); });
+    selectedTargets = next;
+    document.getElementById('cm-tgt-cnt').textContent = selectedTargets.size;
+    renderTargetList(document.getElementById('cm-tgt-search').value);
+  });
+  document.getElementById('cm-tgt-clear')?.addEventListener('click', () => {
+    selectedTargets.clear();
+    document.getElementById('cm-tgt-cnt').textContent = 0;
+    renderTargetList(document.getElementById('cm-tgt-search').value);
+  });
   document.getElementById('cm-allow-nil').addEventListener('change', e => {
     document.getElementById('cm-nil-q').classList.toggle('hidden', !e.target.checked);
   });
@@ -426,6 +506,9 @@ function openCreateCustomModuleModal(moduleId = null) {
       target_schools: targetArr,
       allow_nil: allowNil,
       nil_question: nilQuestion,
+      submission_mode: document.getElementById('cm-sub-mode')?.value || 'single_editable',
+      row_mode: document.getElementById('cm-row-mode')?.value || 'single',
+      fixed_row_labels: (document.getElementById('cm-fixed-rows')?.value || '').split(',').map(x => x.trim()).filter(Boolean),
       columns: validCols
     };
     if (existing) {
@@ -437,7 +520,8 @@ function openCreateCustomModuleModal(moduleId = null) {
     await sbWrite('custom_modules', {
       id: mod.id, module_title: mod.title, description: mod.description,
       columns_schema: mod.columns, due_date: mod.due_date || null, link_head: mod.link_head,
-      target_schools: mod.target_schools, allow_nil: mod.allow_nil, nil_question: mod.nil_question
+      target_schools: mod.target_schools, allow_nil: mod.allow_nil, nil_question: mod.nil_question,
+      submission_mode: mod.submission_mode, row_mode: mod.row_mode, fixed_row_labels: mod.fixed_row_labels
     });
     saveState();
     closeModal();
@@ -618,6 +702,15 @@ function openFillCustomModuleModal(moduleId) {
     if (c.type === 'yesno') {
       return `<div class="cm-field-wrap" data-wrap-key="${c.key}" ${condAttrs}><label class="block font-semibold text-slate-600 mb-1">${escapeHtml(c.label)}${reqStar}</label><select data-cm-key="${c.key}" data-orig-req="${isReq?'1':'0'}" class="w-full px-3 py-2 border border-slate-300 rounded-lg"><option value="Yes" ${val==='Yes'?'selected':''}>Yes</option><option value="No" ${val==='No'?'selected':''}>No</option></select></div>`;
     }
+    if (c.type === 'dropdown') {
+      const opts = String(c.options || '').split(',').map(x => x.trim()).filter(Boolean);
+      return `<div class="cm-field-wrap" data-wrap-key="${c.key}" ${condAttrs}><label class="block font-semibold text-slate-600 mb-1">${escapeHtml(c.label)}${reqStar}</label><select data-cm-key="${c.key}" data-orig-req="${isReq?'1':'0'}" ${isReq?'required':''} class="w-full px-3 py-2 border border-slate-300 rounded-lg"><option value="">-- Select --</option>${opts.map(o => `<option value="${escapeHtml(o)}" ${String(val)===o?'selected':''}>${escapeHtml(o)}</option>`).join('')}</select></div>`;
+    }
+    if (c.type === 'multiselect') {
+      const opts = String(c.options || '').split(',').map(x => x.trim()).filter(Boolean);
+      const chosen = new Set(Array.isArray(val) ? val : String(val || '').split(',').map(x => x.trim()).filter(Boolean));
+      return `<div class="cm-field-wrap" data-wrap-key="${c.key}" ${condAttrs}><label class="block font-semibold text-slate-600 mb-1">${escapeHtml(c.label)}${reqStar}</label><div class="flex flex-wrap gap-2 p-2.5 rounded-lg border border-slate-300 bg-white">${opts.map(o => `<label class="inline-flex items-center gap-1.5 text-xs cursor-pointer"><input type="checkbox" data-cm-ms="${c.key}" value="${escapeHtml(o)}" ${chosen.has(o)?'checked':''} class="accent-emerald-700" /><span>${escapeHtml(o)}</span></label>`).join('')}</div></div>`;
+    }
     if (c.type === 'file') {
       const maxMB = Number(c.maxMB || 2);
       if (val && typeof val === 'object') filePayloads[c.key] = { ...val };
@@ -733,6 +826,12 @@ function openFillCustomModuleModal(moduleId) {
     const payload = isNilSubmit ? { _is_nil: true, _nil_status: 'Nil / Not Applicable' } : {};
     if (!isNilSubmit) {
       document.querySelectorAll('.cm-field-wrap:not(.hidden) [data-cm-key]').forEach(el => { payload[el.dataset.cmKey] = el.value; });
+      cm.columns.filter(col => col.type === 'multiselect').forEach(col => {
+        const wrap = document.querySelector(`.cm-field-wrap[data-wrap-key="${col.key}"]`);
+        if (wrap && wrap.classList.contains('hidden')) return;
+        const vals = Array.from(wrap.querySelectorAll(`[data-cm-ms="${col.key}"]:checked`)).map(cb => cb.value);
+        payload[col.key] = vals.join(', ');
+      });
     }
 
     for (const c of (isNilSubmit ? [] : cm.columns.filter(col => col.type === 'file'))) {

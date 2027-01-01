@@ -247,16 +247,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.querySelectorAll('#sidebar-nav .sidebar-link').forEach(btn => {
-    btn.addEventListener('click', () => navigateTo(btn.dataset.nav));
+    btn.addEventListener('click', () => { if (!btn.disabled) navigateTo(btn.dataset.nav); });
   });
-  document.getElementById('students-dropdown-toggle')?.addEventListener('click', () => {
-    const menu = document.getElementById('students-dropdown-menu');
-    const chev = document.getElementById('students-dropdown-chevron');
-    if (menu) menu.classList.toggle('hidden');
-    if (chev) chev.classList.toggle('rotate-180');
-  });
+  if (typeof initAccordionSidebar === 'function') initAccordionSidebar();
+  if (typeof initDarkMode === 'function') initDarkMode();
 
   document.getElementById('logout-btn').addEventListener('click', () => {
+    if (typeof _savedDeoSession !== 'undefined') _savedDeoSession = null;
+    if (typeof updateDeoPreviewBanner === 'function') updateDeoPreviewBanner();
     session = null;
     isLiveMode = false;
     clearSession();
@@ -280,10 +278,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   // Initialize Global Instant Search (v2.5)
   if (typeof initGlobalInstantSearch === 'function') initGlobalInstantSearch();
 
-  // PWA Service Worker & Install App Prompt (v2.5)
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
+  // PWA Versioned Service Worker & Auto-Refresh Update Banner (v2.7)
+  if (typeof initSwUpdateBanner === 'function') initSwUpdateBanner();
   let deferredInstallPrompt = null;
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();

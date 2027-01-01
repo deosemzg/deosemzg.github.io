@@ -91,28 +91,34 @@ function renderDashboard() {
   const totalVacant = totalSanctioned - totalWorking;
   const totalBalance = accs.reduce((s, a) => s + getAccountBalance(a).closing, 0);
 
-  const noticesHtml = state.notices.map(n => `
+  const visibleNotices = session.role === 'deo'
+    ? state.notices
+    : state.notices.filter(n => !(typeof isDateExpired === 'function' && n.expires_at && isDateExpired(n.expires_at)));
+  const noticesHtml = visibleNotices.map(n => {
+    const isExp = typeof isDateExpired === 'function' && n.expires_at && isDateExpired(n.expires_at);
+    return `
     <div class="p-3.5 rounded-xl border ${n.priority === 'Urgent' ? 'bg-rose-50/70 border-rose-200' : 'bg-slate-50 border-slate-200'}">
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${n.priority === 'Urgent' ? 'bg-rose-600 text-white' : 'bg-emerald-700 text-white'}">${escapeHtml(n.priority)}</span>
           <h4 class="text-sm font-bold text-slate-900">${escapeHtml(n.title)}</h4>
         </div>
-        ${session.role === 'deo' ? `<button data-del-notice="${n.id}" class="text-slate-400 hover:text-rose-600 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+        ${session.role === 'deo' ? `<div class="flex items-center gap-1 shrink-0">${isExp ? `<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-200 text-slate-700">Expired</span>` : ''}${n.expires_at ? `<button data-ext-notice="${n.id}" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold">Extend Date</button>` : ''}<button data-del-notice="${n.id}" class="text-slate-400 hover:text-rose-600 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div>` : ''}
       </div>
       <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${escapeHtml(n.message)}</p>
       <div class="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
         <span>${escapeHtml(n.issued_by)}</span>
-        <span>${escapeHtml(n.created_at)}</span>
+        <span>${escapeHtml(n.created_at)}${n.expires_at ? ' • Expires: ' + escapeHtml(formatDateDMY(n.expires_at)) : ''}</span>
       </div>
     </div>
-  `).join('');
+  `; }).join('');
 
   const pendingStiLeaves = getVisibleStiLeaves().filter(l => l.status === 'Pending').length;
   const totalMismatchCount = alerts.dupCnics.length + alerts.dupPnos.length + alerts.vacMismatches.length;
 
   document.getElementById('main-content').innerHTML = `
     <div class="space-y-6">
+      ${typeof renderHeadMepcoDashboardWidget === 'function' ? renderHeadMepcoDashboardWidget() : ''}
       <!-- KPI CARDS -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="glass-surface rounded-xl p-4 shadow-sm">
@@ -378,6 +384,19 @@ function renderDashboard() {
 
   if (session.role === 'deo') {
     document.getElementById('btn-new-notice')?.addEventListener('click', openNoticeModal);
+    document.querySelectorAll('[data-ext-notice]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const n = state.notices.find(x => x.id === btn.dataset.extNotice);
+        if (!n) return;
+        const nextDate = prompt('Enter new Expiry Date (YYYY-MM-DD) or leave blank for No Expiry:', n.expires_at || '');
+        if (nextDate === null) return;
+        n.expires_at = nextDate.trim();
+        saveState();
+        await sbUpdate('notices', n.id, { expires_at: n.expires_at });
+        renderDashboard(); lucide.createIcons();
+        toast('Notice expiry date updated ✓');
+      });
+    });
     document.querySelectorAll('[data-del-notice]').forEach(btn => {
       btn.addEventListener('click', () => {
         sbRemove('notices', btn.dataset.delNotice);
@@ -407,6 +426,10 @@ function openNoticeModal() {
         </select>
       </div>
       <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Auto-Hide Expiry Date (Optional — stays visible to DEO)</label>
+        <input id="not-expires" type="date" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+      </div>
+      <div>
         <label class="block text-xs font-semibold text-slate-600 mb-1">Message *</label>
         <textarea id="not-msg" rows="4" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Enter official instructions for school heads..."></textarea>
       </div>
@@ -423,11 +446,12 @@ function openNoticeModal() {
       title: document.getElementById('not-title').value.trim(),
       priority: document.getElementById('not-priority').value,
       message: document.getElementById('not-msg').value.trim(),
+      expires_at: document.getElementById('not-expires')?.value || '',
       issued_by: 'Mr. Khalid Khosa, DEO (SE) Muzaffargarh',
       created_at: new Date().toLocaleString()
     };
     state.notices.unshift(newNotice);
-    sbWrite('notices', { id: newNotice.id, title: newNotice.title, message: newNotice.message, priority: newNotice.priority, issued_by: newNotice.issued_by });
+    sbWrite('notices', { id: newNotice.id, title: newNotice.title, message: newNotice.message, priority: newNotice.priority, issued_by: newNotice.issued_by, expires_at: newNotice.expires_at });
     saveState();
     closeModal();
     renderDashboard();
