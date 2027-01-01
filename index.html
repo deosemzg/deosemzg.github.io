@@ -21,6 +21,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
@@ -210,101 +211,75 @@
         <i data-lucide="user-circle" class="w-4 h-4 shrink-0"></i><span>My Staff Profile</span>
       </button>
 
-      <!-- GROUP 1: SCHOOLS & STAFF -->
-      <div id="nav-group-schools_staff" class="nav-accordion-group pt-1">
-        <button type="button" data-nav-group-toggle="schools_staff" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
-          <span class="flex items-center gap-2.5"><i data-lucide="building-2" class="w-4 h-4 text-emerald-300 shrink-0"></i><span>Schools &amp; Staff</span></span>
-          <i id="nav-group-chev-schools_staff" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
+      <!-- SECTION 1: SCHOOLS & STAFF -->
+      <div id="nav-group-schools_staff" class="nav-section-group pt-3 mt-1 border-t border-emerald-900/50 space-y-0.5">
+        <div class="nav-section-label px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-emerald-400/75">Schools &amp; Staff</div>
+        <button data-nav="schools" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="school" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Schools Directory</span>
         </button>
-        <div id="nav-group-menu-schools_staff" class="hidden pl-3 mt-0.5 space-y-0.5">
-          <button data-nav="schools" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="school" class="w-3.5 h-3.5 shrink-0"></i><span>Schools Directory</span>
-          </button>
-          <button data-nav="staff" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i><span>Staff Directory</span>
-          </button>
-          <button data-nav="registry" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="book-user" class="w-3.5 h-3.5 shrink-0"></i><span>Student Registry (SIS)</span>
-          </button>
-          <button data-nav="datahealth" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="activity" class="w-3.5 h-3.5 shrink-0"></i><span>Data Health Center</span>
-          </button>
-          <button data-nav="vacancy" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="briefcase" class="w-3.5 h-3.5 shrink-0"></i><span>Vacancy Position</span>
-          </button>
-          <button data-nav="accounts" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="wallet" class="w-3.5 h-3.5 shrink-0"></i><span>Accounts</span>
-          </button>
-        </div>
+        <button data-nav="staff" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="users" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Staff Directory</span>
+        </button>
+        <button data-nav="registry" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="book-user" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Student Registry (SIS)</span>
+        </button>
+        <button data-nav="datahealth" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="activity" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Data Health Center</span>
+        </button>
+        <button data-nav="vacancy" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="briefcase" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Vacancy Position</span>
+        </button>
+        <button data-nav="accounts" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="wallet" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Accounts</span>
+        </button>
       </div>
 
-      <!-- GROUP 2: ACADEMICS & TRAINING -->
-      <div id="nav-group-academics_training" class="nav-accordion-group pt-1">
-        <button type="button" data-nav-group-toggle="academics_training" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
-          <span class="flex items-center gap-2.5"><i data-lucide="graduation-cap" class="w-4 h-4 text-emerald-300 shrink-0"></i><span>Academics &amp; Training</span></span>
-          <i id="nav-group-chev-academics_training" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
+      <!-- SECTION 2: ACADEMICS & TRAINING -->
+      <div id="nav-group-academics_training" class="nav-section-group pt-3 mt-1 border-t border-emerald-900/50 space-y-0.5">
+        <div class="nav-section-label px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-emerald-400/75">Academics &amp; Training</div>
+        <button data-nav="students" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="award" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Mock Exams</span>
         </button>
-        <div id="nav-group-menu-academics_training" class="hidden pl-3 mt-0.5 space-y-0.5">
-          <button data-nav="students" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="award" class="w-3.5 h-3.5 shrink-0"></i><span>Mock Exams</span>
-          </button>
-          <button data-nav="psttraining" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="badge-check" class="w-3.5 h-3.5 shrink-0"></i><span>LMS Certificates (PSTs)</span>
-          </button>
-        </div>
+        <button data-nav="psttraining" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="badge-check" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>LMS Certificates (PSTs)</span>
+        </button>
       </div>
 
-      <!-- GROUP 3: OFFICIAL CASES & VAULT -->
-      <div id="nav-group-cases_vault" class="nav-accordion-group pt-1">
-        <button type="button" data-nav-group-toggle="cases_vault" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
-          <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="folder-lock" class="w-4 h-4 text-emerald-300 shrink-0"></i><span class="truncate">Official Cases &amp; Vault</span></span>
-          <span class="flex items-center gap-1.5 shrink-0">
-            <span id="nav-group-badge-cases_vault" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-emerald-950 font-mono">00</span>
-            <i id="nav-group-chev-cases_vault" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
-          </span>
+      <!-- SECTION 3: OFFICIAL CASES & DOCUMENTS -->
+      <div id="nav-group-cases_vault" class="nav-section-group pt-3 mt-1 border-t border-emerald-900/50 space-y-0.5">
+        <div class="nav-section-label px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-emerald-400/75">Official Cases &amp; Documents</div>
+        <button data-nav="docvault" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="folder-open" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>My Documents</span>
         </button>
-        <div id="nav-group-menu-cases_vault" class="hidden pl-3 mt-0.5 space-y-0.5">
-          <button data-nav="generatecases" disabled class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed text-left" title="Under Process">
-            <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="file-check-2" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Generate Cases</span></span>
-            <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30 shrink-0">Under Process</span>
-          </button>
-          <button data-nav="docvault" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i><span>Document Vault</span>
-          </button>
-          <button data-nav="stileave" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="calendar-clock" class="w-3.5 h-3.5 shrink-0"></i><span>STI C-Leave</span>
-          </button>
-        </div>
+        <button data-nav="stileave" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>STI C-Leave</span>
+        </button>
+        <button data-nav="generatecases" disabled class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed text-left" title="Under Process">
+          <span class="flex items-center gap-3 min-w-0"><i data-lucide="file-check-2" class="w-4 h-4 shrink-0 text-emerald-300/70"></i><span class="truncate">Generate Cases</span></span>
+          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30 shrink-0">Under Process</span>
+        </button>
       </div>
 
-      <!-- GROUP 4: CIRCULARS & UTILITIES -->
-      <div id="nav-group-circulars_utilities" class="nav-accordion-group pt-1">
-        <button type="button" data-nav-group-toggle="circulars_utilities" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
-          <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="layers" class="w-4 h-4 text-emerald-300 shrink-0"></i><span class="truncate">Circulars &amp; Utilities</span></span>
-          <span class="flex items-center gap-1.5 shrink-0">
-            <span id="nav-group-badge-circulars_utilities" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-500 text-white font-mono">00</span>
-            <i id="nav-group-chev-circulars_utilities" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
-          </span>
+      <!-- SECTION 4: CIRCULARS & UTILITIES -->
+      <div id="nav-group-circulars_utilities" class="nav-section-group pt-3 mt-1 border-t border-emerald-900/50 space-y-0.5">
+        <div class="nav-section-label px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-emerald-400/75">Circulars &amp; Utilities</div>
+        <button data-nav="datacollection" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <span class="flex items-center gap-3 min-w-0"><i data-lucide="clipboard-list" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span class="truncate">Data Collection</span></span>
+          <span id="dc-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-emerald-950 font-mono shrink-0">00</span>
         </button>
-        <div id="nav-group-menu-circulars_utilities" class="hidden pl-3 mt-0.5 space-y-0.5">
-          <button data-nav="datacollection" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="clipboard-list" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Data Collection</span></span>
-            <span id="dc-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-emerald-950 font-mono shrink-0">00</span>
-          </button>
-          <button data-nav="notifications" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="bell-ring" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Notifications &amp; Circulars</span></span>
-            <span id="notif-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-500 text-white font-mono shrink-0">00</span>
-          </button>
-          <button data-nav="diary" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="book-open" class="w-3.5 h-3.5 shrink-0"></i><span>Dispatch / Diary Register</span>
-          </button>
-          <button data-nav="reports" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="file-bar-chart" class="w-3.5 h-3.5 shrink-0"></i><span>Reports</span>
-          </button>
-          <button data-nav="settings" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i><span>Settings</span>
-          </button>
-        </div>
+        <button data-nav="notifications" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <span class="flex items-center gap-3 min-w-0"><i data-lucide="bell-ring" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span class="truncate">Notifications &amp; Circulars</span></span>
+          <span id="notif-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-500 text-white font-mono shrink-0">00</span>
+        </button>
+        <button data-nav="diary" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="book-open" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Dispatch / Diary Register</span>
+        </button>
+        <button data-nav="reports" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="file-bar-chart" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Reports</span>
+        </button>
+        <button data-nav="settings" class="sidebar-link w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+          <i data-lucide="settings" class="w-4 h-4 shrink-0 text-emerald-300/90"></i><span>Settings</span>
+        </button>
       </div>
     </nav>
 
