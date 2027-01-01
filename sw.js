@@ -38,7 +38,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Never intercept Supabase, Google Apps Script, or PITC MEPCO requests
+  // Never intercept Supabase or Google Apps Script requests
   if (
     url.hostname.includes('supabase.co') ||
     url.hostname.includes('script.google.com') ||
