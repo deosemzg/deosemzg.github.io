@@ -29,7 +29,7 @@
     .sidebar-link.active { background: linear-gradient(90deg, rgba(52,211,153,0.22) 0%, rgba(16,185,129,0.06) 100%); color: #ecfdf5; border-left: 3px solid #34d399; }
     .modal-backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(8px); }
     .glass-surface { background: rgba(255, 255, 255, 0.68); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.75); }
-    .glass-dark { background: rgba(6, 78, 59, 0.82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.14); }
+    .glass-dark { background: rgba(6, 78, 59, 0.88); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.14); }
     .ambient-bg {
       background-color: #eef5f2;
       background-image:
@@ -44,12 +44,63 @@
         radial-gradient(at 85% 25%, rgba(14, 116, 144, 0.28) 0px, transparent 50%),
         radial-gradient(at 50% 90%, rgba(6, 95, 70, 0.45) 0px, transparent 55%);
     }
+    /* v2.7 Dark Mode (saved per device; print stays crisp white paper) */
+    html.dark body.ambient-bg {
+      background-color: #0b1320;
+      color: #e2e8f0;
+      background-image:
+        radial-gradient(at 12% 15%, rgba(16, 185, 129, 0.12) 0px, transparent 50%),
+        radial-gradient(at 88% 12%, rgba(14, 165, 233, 0.08) 0px, transparent 48%);
+    }
+    html.dark .glass-surface {
+      background: rgba(15, 23, 42, 0.86) !important;
+      border-color: rgba(51, 65, 85, 0.85) !important;
+      color: #e2e8f0;
+    }
+    html.dark header {
+      background: rgba(15, 23, 42, 0.9) !important;
+      border-color: rgba(51, 65, 85, 0.85) !important;
+    }
+    html.dark #modal-box {
+      background: #0f172a !important;
+      border-color: #334155 !important;
+      color: #e2e8f0;
+    }
+    html.dark #modal-box > div:first-child {
+      background: #1e293b !important;
+      border-color: #334155 !important;
+    }
+    html.dark .bg-white, html.dark .bg-white\/80, html.dark .bg-white\/85, html.dark .bg-white\/90, html.dark .bg-slate-50, html.dark .bg-slate-50\/70 {
+      background-color: #1e293b !important;
+    }
+    html.dark .text-slate-900, html.dark .text-slate-800 { color: #f1f5f9 !important; }
+    html.dark .text-slate-700, html.dark .text-slate-600 { color: #cbd5e1 !important; }
+    html.dark .text-slate-500, html.dark .text-slate-400 { color: #94a3b8 !important; }
+    html.dark .border-slate-100, html.dark .border-slate-200, html.dark .border-slate-300 { border-color: #334155 !important; }
+    html.dark input, html.dark select, html.dark textarea {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #475569 !important;
+    }
+    html.dark tr:hover { background-color: rgba(30, 41, 59, 0.75) !important; }
+    @media print {
+      html.dark, html.dark body { background: #ffffff !important; color: #000000 !important; }
+      html.dark * { background-color: transparent !important; color: #000000 !important; border-color: #cbd5e1 !important; }
+    }
   </style>
 </head>
 <body class="ambient-bg text-slate-800 antialiased">
 
 <!-- TOAST CONTAINER -->
 <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm"></div>
+
+<!-- v2.7 VERSIONED AUTO-REFRESH UPDATE BANNER (sw.js) -->
+<div id="sw-update-banner" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] bg-emerald-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-emerald-400/50 flex items-center gap-3 max-w-[95vw]">
+  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+  <span id="sw-update-text" class="text-xs font-bold">Portal v2.7 is now available — Tap to Refresh</span>
+  <button id="sw-update-refresh-btn" type="button" class="px-3 py-1 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-emerald-950 text-xs font-extrabold transition shrink-0">Refresh Now</button>
+  <button id="sw-update-dismiss-btn" type="button" class="text-emerald-200 hover:text-white text-xs font-bold px-1" title="Dismiss">&times;</button>
+</div>
 
 <!-- LOGIN VIEW -->
 <div id="login-view" class="min-h-screen hero-mesh flex items-center justify-center p-4 sm:p-6 lg:p-10 relative overflow-hidden">
@@ -64,7 +115,7 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-emerald-200 text-[11px] font-semibold tracking-wide uppercase">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            DEA (SE) Muzaffargarh
+            DEA (SE) Muzaffargarh • v2.7
           </div>
           <a href="https://www.facebook.com/majidkhanbalouch017" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600/90 hover:bg-blue-500 text-white text-[11px] font-semibold transition shadow-sm">
             <i data-lucide="facebook" class="w-3.5 h-3.5"></i> Official Facebook
@@ -138,7 +189,7 @@
   <!-- Mobile Sidebar Backdrop -->
   <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
 
-  <!-- SIDEBAR -->
+  <!-- SIDEBAR (v2.7 — 4-GROUP COLLAPSIBLE ACCORDION FOR DEO & HEAD; FLAT FOR TEACHER CNIC) -->
   <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 glass-dark text-slate-100 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
     <div class="p-4 border-b border-emerald-900/80 flex items-center gap-3">
       <div class="w-10 h-10 rounded-xl bg-emerald-800 flex items-center justify-center shrink-0">
@@ -150,69 +201,121 @@
       </div>
     </div>
 
-    <nav id="sidebar-nav" class="flex-1 py-4 px-2 space-y-1 overflow-y-auto scrollbar-thin">
-      <button data-nav="dashboard" class="sidebar-link active w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition text-left">
+    <nav id="sidebar-nav" class="flex-1 py-3 px-2 space-y-1 overflow-y-auto scrollbar-thin">
+      <!-- TOP LEVEL: DASHBOARD (DEO & Head) & MY PROFILE (Staff CNIC) -->
+      <button data-nav="dashboard" class="sidebar-link active w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition text-left">
         <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i><span>Dashboard &amp; Notices</span>
       </button>
-      <button data-nav="datahealth" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="activity" class="w-4 h-4 shrink-0"></i><span>Data Health Center</span>
-      </button>
-      <button data-nav="schools" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="school" class="w-4 h-4 shrink-0"></i><span>Schools</span>
-      </button>
-      <button data-nav="staff" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="users" class="w-4 h-4 shrink-0"></i><span>Staff Directory</span>
-      </button>
-      <button data-nav="vacancy" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="briefcase" class="w-4 h-4 shrink-0"></i><span>Vacancy Position</span>
-      </button>
-      <button data-nav="accounts" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="wallet" class="w-4 h-4 shrink-0"></i><span>Accounts</span>
-      </button>
-      <button data-nav="myprofile" class="hidden sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
+      <button data-nav="myprofile" class="hidden sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold hover:bg-emerald-900/50 transition text-left">
         <i data-lucide="user-circle" class="w-4 h-4 shrink-0"></i><span>My Staff Profile</span>
       </button>
-      <div id="students-nav-group" class="space-y-0.5">
-        <button id="students-dropdown-toggle" type="button" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left text-slate-100">
-          <span class="flex items-center gap-3"><i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i><span>Students</span></span>
-          <i id="students-dropdown-chevron" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200 rotate-180"></i>
+
+      <!-- GROUP 1: SCHOOLS & STAFF -->
+      <div id="nav-group-schools_staff" class="nav-accordion-group pt-1">
+        <button type="button" data-nav-group-toggle="schools_staff" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="building-2" class="w-4 h-4 text-emerald-300 shrink-0"></i><span>Schools &amp; Staff</span></span>
+          <i id="nav-group-chev-schools_staff" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
         </button>
-        <div id="students-dropdown-menu" class="pl-4 space-y-0.5">
+        <div id="nav-group-menu-schools_staff" class="hidden pl-3 mt-0.5 space-y-0.5">
+          <button data-nav="schools" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="school" class="w-3.5 h-3.5 shrink-0"></i><span>Schools Directory</span>
+          </button>
+          <button data-nav="staff" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i><span>Staff Directory</span>
+          </button>
           <button data-nav="registry" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
             <i data-lucide="book-user" class="w-3.5 h-3.5 shrink-0"></i><span>Student Registry (SIS)</span>
           </button>
-          <button data-nav="students" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
-            <i data-lucide="award" class="w-3.5 h-3.5 shrink-0"></i><span>Students (Mock Exams)</span>
+          <button data-nav="datahealth" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="activity" class="w-3.5 h-3.5 shrink-0"></i><span>Data Health Center</span>
+          </button>
+          <button data-nav="vacancy" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="briefcase" class="w-3.5 h-3.5 shrink-0"></i><span>Vacancy Position</span>
+          </button>
+          <button data-nav="accounts" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="wallet" class="w-3.5 h-3.5 shrink-0"></i><span>Accounts</span>
           </button>
         </div>
       </div>
-      <button data-nav="stileave" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i><span>STI C-Leave</span>
-      </button>
-      <button data-nav="notifications" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <span class="flex items-center gap-3 min-w-0"><i data-lucide="bell-ring" class="w-4 h-4 shrink-0"></i><span class="truncate">Notifications &amp; Circulars</span></span>
-        <span id="notif-nav-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white font-mono shrink-0 shadow-sm">00</span>
-      </button>
-      <button data-nav="diary" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i><span>Dispatch / Diary Register</span>
-      </button>
-      <button data-nav="datacollection" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <span class="flex items-center gap-3 min-w-0"><i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i><span class="truncate">Data Collection</span></span>
-        <span id="dc-nav-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-emerald-950 font-mono shrink-0 shadow-sm">00</span>
-      </button>
-      <button data-nav="psttraining" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="badge-check" class="w-4 h-4 shrink-0"></i><span>LMS Certificates (PSTs)</span>
-      </button>
-      <button data-nav="reports" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="file-bar-chart" class="w-4 h-4 shrink-0"></i><span>Reports</span>
-      </button>
-      <button data-nav="settings" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium hover:bg-emerald-900/50 transition text-left">
-        <i data-lucide="settings" class="w-4 h-4 shrink-0"></i><span>Settings</span>
-      </button>
+
+      <!-- GROUP 2: ACADEMICS & TRAINING -->
+      <div id="nav-group-academics_training" class="nav-accordion-group pt-1">
+        <button type="button" data-nav-group-toggle="academics_training" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
+          <span class="flex items-center gap-2.5"><i data-lucide="graduation-cap" class="w-4 h-4 text-emerald-300 shrink-0"></i><span>Academics &amp; Training</span></span>
+          <i id="nav-group-chev-academics_training" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
+        </button>
+        <div id="nav-group-menu-academics_training" class="hidden pl-3 mt-0.5 space-y-0.5">
+          <button data-nav="students" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="award" class="w-3.5 h-3.5 shrink-0"></i><span>Mock Exams</span>
+          </button>
+          <button data-nav="psttraining" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="badge-check" class="w-3.5 h-3.5 shrink-0"></i><span>LMS Certificates (PSTs)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- GROUP 3: OFFICIAL CASES & VAULT -->
+      <div id="nav-group-cases_vault" class="nav-accordion-group pt-1">
+        <button type="button" data-nav-group-toggle="cases_vault" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
+          <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="folder-lock" class="w-4 h-4 text-emerald-300 shrink-0"></i><span class="truncate">Official Cases &amp; Vault</span></span>
+          <span class="flex items-center gap-1.5 shrink-0">
+            <span id="nav-group-badge-cases_vault" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-emerald-950 font-mono">00</span>
+            <i id="nav-group-chev-cases_vault" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
+          </span>
+        </button>
+        <div id="nav-group-menu-cases_vault" class="hidden pl-3 mt-0.5 space-y-0.5">
+          <button data-nav="generatecases" disabled class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed text-left" title="Under Process">
+            <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="file-check-2" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Generate Cases</span></span>
+            <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/30 shrink-0">Under Process</span>
+          </button>
+          <button data-nav="docvault" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i><span>Document Vault</span>
+          </button>
+          <button data-nav="stileave" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="calendar-clock" class="w-3.5 h-3.5 shrink-0"></i><span>STI C-Leave</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- GROUP 4: CIRCULARS & UTILITIES -->
+      <div id="nav-group-circulars_utilities" class="nav-accordion-group pt-1">
+        <button type="button" data-nav-group-toggle="circulars_utilities" class="nav-group-header w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-emerald-200/90 hover:bg-emerald-900/50 transition">
+          <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="layers" class="w-4 h-4 text-emerald-300 shrink-0"></i><span class="truncate">Circulars &amp; Utilities</span></span>
+          <span class="flex items-center gap-1.5 shrink-0">
+            <span id="nav-group-badge-circulars_utilities" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-500 text-white font-mono">00</span>
+            <i id="nav-group-chev-circulars_utilities" data-lucide="chevron-down" class="w-4 h-4 shrink-0 transition-transform duration-200"></i>
+          </span>
+        </button>
+        <div id="nav-group-menu-circulars_utilities" class="hidden pl-3 mt-0.5 space-y-0.5">
+          <button data-nav="datacollection" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="clipboard-list" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Data Collection</span></span>
+            <span id="dc-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-emerald-950 font-mono shrink-0">00</span>
+          </button>
+          <button data-nav="notifications" class="sidebar-link w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="bell-ring" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">Notifications &amp; Circulars</span></span>
+            <span id="notif-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-500 text-white font-mono shrink-0">00</span>
+          </button>
+          <button data-nav="mepco" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="zap" class="w-3.5 h-3.5 shrink-0 text-amber-300"></i><span>Monthly MEPCO Bill</span>
+          </button>
+          <button data-nav="diary" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="book-open" class="w-3.5 h-3.5 shrink-0"></i><span>Dispatch / Diary Register</span>
+          </button>
+          <button data-nav="reports" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="file-bar-chart" class="w-3.5 h-3.5 shrink-0"></i><span>Reports</span>
+          </button>
+          <button data-nav="settings" class="sidebar-link w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium hover:bg-emerald-900/50 transition text-left">
+            <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i><span>Settings</span>
+          </button>
+        </div>
+      </div>
     </nav>
 
     <div class="p-3 border-t border-emerald-900/80 bg-emerald-950/60">
-      <div class="text-[11px] text-emerald-300/70 uppercase tracking-wider font-semibold">Logged in as</div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-[11px] text-emerald-300/70 uppercase tracking-wider font-semibold">Logged in as</div>
+        <span id="portal-version-badge" class="px-2 py-0.5 rounded-full bg-emerald-800/80 text-emerald-200 text-[10px] font-bold font-mono">Portal v2.7</span>
+      </div>
       <div id="sidebar-user-name" class="text-xs font-semibold text-white truncate mt-0.5">Mr. Khalid Khosa</div>
       <div id="sidebar-user-role" class="text-[11px] text-emerald-300 truncate">DEO (SE) Admin</div>
       <button id="pwa-install-btn-sidebar" type="button" class="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-[11px] font-semibold text-white transition">
@@ -232,6 +335,17 @@
 
   <!-- MAIN CONTENT AREA -->
   <div class="flex-1 flex flex-col min-w-0">
+    <!-- v2.7 DEO PREVIEW AS SCHOOL HEAD PINNED BAR -->
+    <div id="deo-preview-banner" class="hidden sticky top-0 z-30 bg-amber-500 text-slate-950 px-4 py-2 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 shadow-md">
+      <div class="flex items-center gap-2">
+        <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+        <span id="deo-preview-text">DEO Preview Mode</span>
+      </div>
+      <button type="button" onclick="exitDeoPreviewMode()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-sm">
+        Return to DEO Admin
+      </button>
+    </div>
+
     <!-- TOP BAR -->
     <header class="sticky top-0 z-20 bg-white/65 backdrop-blur-xl border-b border-white/70 px-4 lg:px-6 py-3 flex items-center justify-between gap-3 shadow-sm">
       <div class="flex items-center gap-3 min-w-0">
@@ -251,6 +365,10 @@
       <div class="flex items-center gap-2 shrink-0">
         <button id="mobile-search-btn" type="button" class="md:hidden p-2 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 transition shadow-sm" title="Instant Search">
           <i data-lucide="search" class="w-4 h-4"></i>
+        </button>
+        <button id="dark-mode-toggle" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition" title="Toggle Dark Mode">
+          <i id="dark-mode-icon" data-lucide="moon" class="w-3.5 h-3.5"></i>
+          <span id="dark-mode-label" class="hidden sm:inline">Dark</span>
         </button>
         <button id="topbar-notice-btn" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition"><i data-lucide="megaphone" class="w-3.5 h-3.5"></i> + Issue Notice</button>
         <button id="cloud-sync-pill" type="button" title="Cloud Save &amp; Offline Sync Queue (tap to sync pending entries)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold transition hover:bg-emerald-100">
@@ -307,19 +425,22 @@
 </div>
 
 
-<script src="./js/core.js?v=2.6.1"></script>
-<script src="./js/dashboard.js?v=2.6.1"></script>
-<script src="./js/health.js?v=2.6.1"></script>
-<script src="./js/schools.js?v=2.6.1"></script>
-<script src="./js/staff.js?v=2.6.1"></script>
-<script src="./js/vacancy.js?v=2.6.1"></script>
-<script src="./js/accounts.js?v=2.6.1"></script>
-<script src="./js/students.js?v=2.6.1"></script>
-<script src="./js/registry.js?v=2.6.1"></script>
-<script src="./js/diary.js?v=2.6.1"></script>
-<script src="./js/notifications.js?v=2.6.1"></script>
-<script src="./js/reports.js?v=2.6.1"></script>
-<script src="./js/pst_training.js?v=2.6.1"></script>
-<script src="./js/boot.js?v=2.6.1"></script>
+<script src="./js/core.js?v=2.7"></script>
+<script src="./js/v27_core.js?v=2.7"></script>
+<script src="./js/dashboard.js?v=2.7"></script>
+<script src="./js/health.js?v=2.7"></script>
+<script src="./js/schools.js?v=2.7"></script>
+<script src="./js/staff.js?v=2.7"></script>
+<script src="./js/vacancy.js?v=2.7"></script>
+<script src="./js/accounts.js?v=2.7"></script>
+<script src="./js/students.js?v=2.7"></script>
+<script src="./js/registry.js?v=2.7"></script>
+<script src="./js/diary.js?v=2.7"></script>
+<script src="./js/notifications.js?v=2.7"></script>
+<script src="./js/reports.js?v=2.7"></script>
+<script src="./js/pst_training.js?v=2.7"></script>
+<script src="./js/doc_vault.js?v=2.7"></script>
+<script src="./js/mepco.js?v=2.7"></script>
+<script src="./js/boot.js?v=2.7"></script>
 </body>
 </html>
